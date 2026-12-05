@@ -138,7 +138,7 @@ function renderJournal(events) {
 function render(state) {
   current = state;
   const { order, confirmed, payment, uncertain, last, receipt, journal, canRestart, paymentsEnabled,
-    draft, refundOffer, refund, refundUncertain } = state;
+    draft, refundOffer, refund, refundUncertain, canCheckPayment, canCheckRefund, operationConflict, operationEstimate } = state;
   const paid = payment?.status === 'succeeded';
   get('demo-mode').textContent = paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
   renderCapabilities(paymentsEnabled);
@@ -166,25 +166,31 @@ function render(state) {
   const awaiting = Boolean(payment && !paid && !canceled && !uncertain);
   const retry = canceled && !uncertain;
   const receiptAction = paid && receipt?.status !== 'succeeded';
-  const canPay = awaiting && payment.status === 'pending' && canRunAction('check');
+  const canPay = awaiting && !operationConflict && payment.status === 'pending' && canRunAction('check');
+  const reconcilePayment = uncertain && canCheckPayment;
+  const reconcileRefund = refundUncertain && canCheckRefund;
 
   const draftAvailable = order.key === 'no-reply' && last?.reason === 'missing_consent' && !confirmed;
-  const refundCase = paid && Boolean(order.refundLine);
+  const refundCase = paid && Boolean(order.refundLine || canCheckRefund);
   const refundPaid = refund?.status === 'succeeded';
-  const needsReview = uncertain || refundUncertain || canceled || refund?.status === 'canceled';
+  const needsReview = operationConflict || uncertain || refundUncertain || canceled || refund?.status === 'canceled';
   messageForm.hidden = paid && (!refundCase || Boolean(refund) || refundUncertain);
   messageInput.readOnly = busy;
   analyzeMessage.disabled = busy || !messageInput.value.trim();
   analyzeMessage.textContent = busy ? 'Проверяем…' : 'Разобрать реплику';
 
-  stage.textContent = uncertain || refundUncertain ? 'Нужна сверка' :
+  stage.textContent = operationConflict || uncertain || refundUncertain ? 'Нужна сверка' :
     refundPaid ? 'Часть суммы возвращена' : refund?.status === 'pending' ? 'Возврат в обработке' :
     paid ? 'Оплачено' : canceled ? 'Платёж отменён' :
     awaiting ? 'Ожидает оплаты' : draftAvailable ? 'Ждём ответ клиента' :
     last ? 'Подтверждение сметы' : 'Согласование сметы';
   stage.dataset.state = needsReview ? 'review' : paid ? 'paid' : last && !awaiting ? 'review' : '';
-  message.textContent = refundUncertain ? 'Результат возврата неизвестен. Сверьте операцию в тестовом магазине.' :
-    uncertain ? 'Результат создания платежа неизвестен. Сверьте его в тестовом магазине.' :
+  message.textContent = operationConflict ? 'В журнале есть операция по версии ' + operationEstimate.version + ' на ' +
+    amount.format(operationEstimate.total) + '. Сверьте её перед новой оплатой.' :
+    refundUncertain ? (reconcileRefund ? 'Сохранён ID возврата. Проверьте его статус.' :
+      'Результат возврата неизвестен. Сверьте операцию в тестовом магазине.') :
+    uncertain ? (reconcilePayment ? 'Сохранён ID платежа. Проверьте его статус.' :
+      'Результат создания платежа неизвестен. Сверьте его в тестовом магазине.') :
     paid ? 'ЮKassa подтвердила тестовую оплату на ' + amount.format(order.estimate.total) + '.' +
       (receipt ? ' ' + receiptStatus[receipt.status] : '') :
     canceled ? 'ЮKassa подтвердила отмену. Можно открыть новую ссылку на ту же сумму.' :
@@ -231,13 +237,14 @@ function render(state) {
     actionLabel = 'Проверить тестовый чек';
   }
   if (refundCase) {
-    actionName = refund?.status === 'pending' ? 'check_refund' :
+    actionName = refund?.status === 'pending' || reconcileRefund ? 'check_refund' :
       refund ? '' : refundOffer ? 'show_refund' : 'prepare_refund';
-    actionLabel = refund?.status === 'pending' ? 'Проверить возврат' :
+    actionLabel = actionName === 'check_refund' ? 'Проверить возврат' :
       refundOffer ? 'Посмотреть условия возврата' : 'Разобрать просьбу клиента';
   }
-  const blocked = last?.paymentApprovalBlocked && ['confirm', 'retry'].includes(actionName);
-  action.hidden = awaiting || uncertain || refundUncertain || blocked || !actionName || !canRunAction(actionName);
+  const blocked = (operationConflict && actionCapabilities[actionName] && actionName !== 'check_refund') ||
+    (last?.paymentApprovalBlocked && ['confirm', 'retry'].includes(actionName));
+  action.hidden = awaiting || uncertain || (refundUncertain && !reconcileRefund) || blocked || !actionName || !canRunAction(actionName);
   action.disabled = busy;
   action.dataset.action = actionName;
   action.textContent = busy ? 'Проверяем…' : actionLabel;
@@ -246,12 +253,13 @@ function render(state) {
   extra.textContent = 'Проверить тестовый чек';
   pay.hidden = !canPay;
   if (canPay) pay.href = payment.link;
-  check.hidden = !awaiting || !canRunAction('check');
+  check.hidden = (!awaiting && !reconcilePayment) || !canRunAction('check');
   check.disabled = busy;
   check.className = canPay ? 'secondary' : 'primary';
   check.textContent = busy ? 'Проверяем…' : 'Проверить оплату';
   reset.hidden = !journal.length || !canRestart;
   reset.disabled = busy;
+  reset.textContent = payment || refund ? 'Сбросить разбор' : 'Начать заново';
   get('test-cards').hidden = !canPay;
   get('decline-card').hidden = order.key !== 'declined';
 }

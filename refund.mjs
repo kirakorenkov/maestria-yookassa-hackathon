@@ -46,9 +46,16 @@ export async function createRefund(session, list, execute, testReceipt) {
 }
 
 export async function checkRefund(session, callTool) {
-  if (!session.refund || !session.payment) throw new Error('Возврат ещё не создан.');
-  const result = await callTool('get_refund', { id: session.refund.id });
-  session.refund = readRefund(result, session.payment.id, session.refund.total, session.refund.id);
+  const id = session.refundUncertain ? session.refundAttempt?.operationId : session.refund?.id;
+  const total = session.refund?.total ?? session.refundAttempt?.total ?? refundableItem(session.order)?.total;
+  if (!id || !session.payment || !total) throw new Error('Возврат ещё не создан или его ID неизвестен.');
+  const result = await callTool('get_refund', { id });
+  const checked = readRefund(result, session.payment.id, total, id);
+  if (['succeeded', 'canceled'].includes(session.refund?.status) && checked.status !== session.refund.status) {
+    throw new Error('ЮKassa вернула статус, который расходится с подтверждённым итогом возврата.');
+  }
+  session.refund = checked;
+  session.refundUncertain = false;
   return session.refund;
 }
 
@@ -56,15 +63,15 @@ export function summarizeOrders(group) {
   const summary = { awaiting: 0, paid: 0, refunded: 0, net: 0, orders: [] };
   for (const session of group) {
     const { order, payment, refund } = session;
-    if (!payment && !session.last && !session.uncertain) continue;
-    const paid = payment?.status === 'succeeded' ? order.estimate.total : 0;
+    if (!payment && !session.last && !session.uncertain && !session.operationConflict) continue;
+    const paid = payment?.status === 'succeeded' ? session.operationEstimate?.total ?? order.estimate.total : 0;
     const returned = refund?.status === 'succeeded' ? refund.total : 0;
     if (['pending', 'waiting_for_capture'].includes(payment?.status)) summary.awaiting++;
     summary.paid += paid;
     summary.refunded += returned;
     summary.orders.push({
       key: order.key, id: order.id, title: order.title, total: order.estimate.total, paid, returned,
-      paymentStatus: session.uncertain ? 'uncertain' : payment?.status ?? null,
+      paymentStatus: session.uncertain || session.operationConflict ? 'uncertain' : payment?.status ?? null,
       refundStatus: session.refundUncertain ? 'uncertain' : refund?.status ?? null,
     });
   }

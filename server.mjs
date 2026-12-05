@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { createMcpClient } from './mcp.mjs';
 import { createModelClient, newSession, runAgent, snapshot } from './agent.mjs';
+import { openOperationStore, OperationConflictError } from './operations.mjs';
 import { scenarios } from './scenarios.mjs';
 import { summarizeOrders } from './refund.mjs';
 
@@ -11,6 +13,7 @@ const origin = 'http://127.0.0.1:' + port;
 const token = process.env.YOOKASSA_MCP_TOKEN;
 const mcp = token ? createMcpClient(token) : null;
 const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-4b');
+const operationStore = openOperationStore(process.env.MAESTRIA_STATE_PATH ?? fileURLToPath(new URL('./.maestria/operations.sqlite', import.meta.url)));
 const sessions = new Map();
 const page = await readFile(new URL('./public/index.html', import.meta.url));
 const css = await readFile(new URL('./public/demo.css', import.meta.url));
@@ -74,9 +77,26 @@ createServer(async (req, res) => {
     res.setHeader('Set-Cookie', 'maestria_demo=' + sid + '; Path=/; HttpOnly; SameSite=Strict');
   }
   const group = sessions.get(sid);
-  if (path === '/api/summary') return json(200, summarizeOrders(group.values()));
+  if (path === '/api/summary') {
+    try {
+      const allOrders = scenarios.map(scenario => {
+        const session = group.get(scenario.key) ?? newSession(scenario);
+        operationStore.restore(session);
+        return session;
+      });
+      return json(200, summarizeOrders(allOrders));
+    } catch {
+      return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
+    }
+  }
   if (!group.has(key)) group.set(key, newSession(order));
   const session = group.get(key);
+
+  try {
+    operationStore.restore(session);
+  } catch {
+    return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
+  }
   if (req.method === 'GET') return json(200, snapshot(session));
 
   try {
@@ -101,9 +121,17 @@ createServer(async (req, res) => {
       }
       if (!capabilities[capability]) return json(503, { ...snapshot(session), capabilities, error });
     }
-    const state = await runAgent(session, request, decide, mcp?.callTool);
+    const state = await runAgent(session, request, decide, mcp?.callTool, operationStore);
     return json(200, { ...state, ...(capabilities && { capabilities }) });
   } catch (error) {
+    if (error instanceof OperationConflictError) {
+      try {
+        operationStore.restore(session);
+      } catch {
+        return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
+      }
+      return json(409, { ...snapshot(session), error: error.message });
+    }
     if (session.refundUncertain) {
       return json(502, { ...snapshot(session), error: 'Не удалось сверить возврат. Проверьте историю тестового магазина перед повтором.' });
     }

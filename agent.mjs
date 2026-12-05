@@ -71,6 +71,7 @@ export const newSession = (scenario = order) => ({
   chat: scenario.chat, afterPayment: scenario.afterPayment ?? [],
   receipt: null, last: null, journal: [], busy: false,
   draft: null, refundOffer: null, refund: null, refundUncertain: false,
+  paymentAttempt: null, refundAttempt: null, operationConflict: false, operationEstimate: null,
 });
 
 function testReceipt(label, amount) {
@@ -104,13 +105,44 @@ function checkPayment(response, order, expectedId) {
   }
 }
 
+function readPayment(result, order, call, previous = null, expectedId) {
+  checkPayment(result, order, expectedId);
+  if (['succeeded', 'canceled'].includes(previous?.status) && result.status !== previous.status) {
+    throw new Error('ЮKassa вернула статус, который расходится с подтверждённым итогом платежа.');
+  }
+  let link = previous?.link ?? null;
+  if (!link && result.status === 'pending') {
+    const url = URL.parse(result.confirmation_url);
+    if (url?.protocol !== 'https:' || !['yookassa.ru', 'yoomoney.ru'].includes(url.hostname)) {
+      throw new Error('ЮKassa не вернула ожидаемую ссылку.');
+    }
+    link = url.href;
+  }
+  return { id: result.id, status: result.status, link, call };
+}
+
+async function trackCreation(session, kind, perform, store, details = {}) {
+  const attempt = { id: randomUUID(), startedAt: new Date().toISOString(), operationId: null };
+  const previousId = session[kind]?.id;
+  Object.assign(attempt, details);
+  session[kind + 'Attempt'] = attempt;
+  store?.save(session);
+
+  const result = await perform();
+  if (typeof result?.id === 'string' && result.id && result.id !== previousId) {
+    attempt.operationId = result.id;
+    store?.save(session);
+  }
+  return result;
+}
+
 function log(session, tool, result, started) {
   // История показывает фактические ответы без токена и реквизитов покупателя.
   session.journal = [...session.journal, { tool, result, ms: Math.round(performance.now() - started) }].slice(-12);
 }
 
 function canRestart(session) {
-  return !session.uncertain && !session.refundUncertain && session.refund?.status !== 'pending'
+  return !session.operationConflict && !session.uncertain && !session.refundUncertain && session.refund?.status !== 'pending'
     && (!session.payment || ['succeeded', 'canceled'].includes(session.payment.status));
 }
 
@@ -119,9 +151,12 @@ export function snapshot(session) {
   return {
     scenarios: scenarioList, phases, order: { ...order, chat: session.chat,
       ...(order.afterPayment && { afterPayment: session.afterPayment }) },
-    confirmed: session.approvedVersion === order.estimate.version,
+    confirmed: !session.operationConflict && session.approvedVersion === order.estimate.version,
     draft: session.draft, refundOffer: session.refundOffer, refund: session.refund, refundUncertain: session.refundUncertain,
     payment: session.payment, uncertain: session.uncertain, receipt: session.receipt,
+    operationConflict: session.operationConflict, operationEstimate: session.operationEstimate,
+    canCheckPayment: Boolean(session.uncertain ? session.paymentAttempt?.operationId : session.payment?.id),
+    canCheckRefund: Boolean(session.refundUncertain ? session.refundAttempt?.operationId : session.refund?.id),
     last: session.last, journal: session.journal, canRestart: canRestart(session),
   };
 }
@@ -217,8 +252,9 @@ function newClientLine(session, value) {
   return { id, author: 'Клиент', time: '', text };
 }
 
-export async function runAgent(session, request, decide, callTool) {
+export async function runAgent(session, request, decide, callTool, operationStore) {
   if (session.busy) return snapshot(session);
+  operationStore?.restore(session);
   const { action } = request;
   const { order } = session;
   const status = session.payment?.status;
@@ -229,7 +265,11 @@ export async function runAgent(session, request, decide, callTool) {
   if (action === 'reset') {
     if (!canRestart(session)) throw new Error('Сначала проверьте текущий платёж.');
     Object.assign(session, newSession(order));
+    operationStore?.restore(session);
     return snapshot(session);
+  }
+  if (session.operationConflict && !['analyze', 'analyze_message', 'draft', 'check', 'check_refund'].includes(action)) {
+    throw new Error('Сверьте операции по прежней смете перед новым платёжным действием.');
   }
   if (action === 'confirm' && request.version !== order.estimate.version) {
     throw new Error('Смета обновилась. Откройте актуальную версию заказа.');
@@ -237,7 +277,10 @@ export async function runAgent(session, request, decide, callTool) {
   if (['confirm', 'retry'].includes(action) && session.last?.paymentApprovalBlocked) {
     throw new Error('Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.');
   }
-  if (action === 'check' && !session.payment) throw new Error('Платёж ещё не создан.');
+  const paymentIdToCheck = session.uncertain ? session.paymentAttempt?.operationId : session.payment?.id;
+  if (action === 'check' && !paymentIdToCheck) {
+    throw new Error(session.uncertain ? 'ID неизвестен. Сверьте операцию в тестовом магазине.' : 'Платёж ещё не создан.');
+  }
   if (action === 'retry' && (status !== 'canceled' || session.uncertain)) {
     throw new Error('Повторная попытка доступна после подтверждённой отмены предыдущего платежа.');
   }
@@ -249,7 +292,7 @@ export async function runAgent(session, request, decide, callTool) {
   try {
     if (action === 'analyze_message') {
       const latest = newClientLine(session, request.text);
-      if (status === 'succeeded') await analyzeRefund(session, [...session.afterPayment, latest], decide, latest);
+      if (status === 'succeeded' && !session.operationConflict) await analyzeRefund(session, [...session.afterPayment, latest], decide, latest);
       else await analyzeAgreement(session, [...session.chat, latest], decide, latest);
       return snapshot(session);
     }
@@ -290,15 +333,20 @@ export async function runAgent(session, request, decide, callTool) {
         return result;
       }, args => {
         requestedAt = performance.now();
-        return callTool('create_refund', args);
+        return trackCreation(session, 'refund', () => callTool('create_refund', args), operationStore,
+          { paymentId: args.payment_id, total: Number(args.amount.value) });
       }, testReceipt);
+      operationStore?.save(session);
       log(session, 'create_refund', session.refund.status, requestedAt);
       return snapshot(session);
     }
 
     if (action === 'check_refund') {
       const started = performance.now();
+      const previousStatus = session.refund?.status;
+      const wasUncertain = session.refundUncertain;
       const refund = await checkRefund(session, callTool);
+      if (wasUncertain || previousStatus !== refund.status) operationStore?.save(session, { reconciliation: true });
       log(session, 'get_refund', refund.status, started);
       return snapshot(session);
     }
@@ -330,23 +378,25 @@ export async function runAgent(session, request, decide, callTool) {
       // После сетевого сбоя платёж мог уже появиться. Повтор возможен только после сверки.
       session.uncertain = true;
       const paymentStarted = performance.now();
-      const payment = await callTool('create_payment', paymentArguments(order));
-      checkPayment(payment, order);
-      if (payment.id === session.payment?.id) throw new Error('ЮKassa вернула прежний платёж.');
-      const link = new URL(payment.confirmation_url);
-      if (link.protocol !== 'https:' || !['yookassa.ru', 'yoomoney.ru'].includes(link.hostname)) {
-        throw new Error('ЮKassa не вернула ожидаемую ссылку.');
-      }
-      session.payment = { id: payment.id, status: payment.status, link: link.href, call: 'create_payment' };
+      const payment = await trackCreation(session, 'payment',
+        () => callTool('create_payment', paymentArguments(order)), operationStore);
+      if (payment?.id === session.payment?.id) throw new Error('ЮKassa вернула прежний платёж.');
+      session.payment = readPayment(payment, order, 'create_payment');
       session.uncertain = false;
+      operationStore?.save(session);
       log(session, 'create_payment', payment.status, paymentStarted);
     }
 
     if (action === 'check') {
       const paymentStarted = performance.now();
-      const payment = await callTool('get_payment', { id: session.payment.id });
-      checkPayment(payment, order, session.payment.id);
-      session.payment = { ...session.payment, status: payment.status, call: 'get_payment' };
+      const payment = await callTool('get_payment', { id: paymentIdToCheck });
+      const previous = session.payment?.id === paymentIdToCheck ? session.payment : null;
+      const recordedOrder = session.operationEstimate ? { ...order, estimate: session.operationEstimate } : order;
+      const checked = readPayment(payment, recordedOrder, 'get_payment', previous, paymentIdToCheck);
+      const changed = session.uncertain || checked.status !== previous?.status || checked.link !== previous?.link;
+      session.payment = checked;
+      session.uncertain = false;
+      if (changed) operationStore?.save(session, { reconciliation: true });
       log(session, 'get_payment', payment.status, paymentStarted);
     }
     return snapshot(session);
