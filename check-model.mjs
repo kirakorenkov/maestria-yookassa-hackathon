@@ -49,7 +49,7 @@ async function checkNewCases() {
 if (process.argv.includes('--new-cases')) {
   await checkNewCases();
 } else {
-  for (const order of scenarios) {
+  for (const order of scenarios.filter(scenario => !scenario.fullJourney)) {
     const state = await runAgent(newSession(order), { action: 'analyze' }, decide, noMcp);
     assert.equal(state.last.reason, expected.get(order.key), order.label);
     console.log(order.label + ' — ' + state.last.message);

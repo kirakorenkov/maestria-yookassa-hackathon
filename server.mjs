@@ -8,6 +8,7 @@ import { openOperationStore, OperationConflictError } from './operations.mjs';
 import { scenarios } from './scenarios.mjs';
 import { summarizeOrders } from './refund.mjs';
 import { createRehearsalMcp } from './rehearsal.mjs';
+import { journeyActions } from './order-journey.mjs';
 
 const port = Number(process.env.PORT ?? 8787);
 const origin = 'http://127.0.0.1:' + port;
@@ -22,6 +23,7 @@ const page = await readFile(new URL('./public/index.html', import.meta.url));
 const css = await readFile(new URL('./public/demo.css', import.meta.url));
 const script = await readFile(new URL('./public/demo.js', import.meta.url));
 const workspace = await readFile(new URL('./public/workspace.js', import.meta.url));
+const storefront = await readFile(new URL('./public/storefront.js', import.meta.url));
 const jacket = await readFile(new URL('./public/atelier-jacket.jpg', import.meta.url));
 const fontNames = ['fonts.css', 'manrope-latin.woff2', 'manrope-cyrillic.woff2',
   'cormorant-normal-latin.woff2', 'cormorant-normal-cyrillic.woff2'];
@@ -53,6 +55,7 @@ createServer(async (req, res) => {
     if (path === '/') return send(res, 200, 'text/html; charset=utf-8', page);
     if (path === '/demo.css') return send(res, 200, 'text/css; charset=utf-8', css);
     if (path === '/demo.js') return send(res, 200, 'text/javascript; charset=utf-8', script);
+    if (path === '/storefront.js') return send(res, 200, 'text/javascript; charset=utf-8', storefront);
     if (path === '/workspace.js') return send(res, 200, 'text/javascript; charset=utf-8', workspace);
     if (path === '/atelier-jacket.jpg') return send(res, 200, 'image/jpeg', jacket);
     if (fonts.has(path)) {
@@ -124,7 +127,7 @@ createServer(async (req, res) => {
       mcp.settle(session.payment.id, request.outcome);
       request.action = 'check';
     }
-    if (!mcp && !['analyze', 'analyze_message', 'draft', 'reset'].includes(request.action)) {
+    if (!mcp && !journeyActions.has(request.action) && !['analyze', 'analyze_message', 'draft', 'reset'].includes(request.action)) {
       return json(503, { ...snapshot(session), error: 'Для тестовой оплаты запустите демо с токеном ЮKassa.' });
     }
     const requirement = requiredMcpCapability.get(request.action);
