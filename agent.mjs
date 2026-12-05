@@ -203,7 +203,10 @@ async function analyzeAgreement(session, lines, decide, latest) {
     }
   }
   const paymentApprovalBlocked = reason !== 'agreed';
-  const message = fromNewMessage && paymentApprovalBlocked ? 'Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.' : reasonText[reason];
+  const currentAmount = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(session.order.estimate.total);
+  const message = fromNewMessage && paymentApprovalBlocked
+    ? reasonText[reason] + ' Попросите клиента написать «Подтверждаю смету на ' + currentAmount + '».'
+    : reasonText[reason];
   session.last = { reason, message, evidenceId: evidence?.id ?? latestId, paymentApprovalBlocked };
   log(session, 'Qwen', reason, started, evidence?.id);
 }

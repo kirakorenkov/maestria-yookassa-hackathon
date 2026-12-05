@@ -152,3 +152,13 @@ test('чек заказа на юбку содержит отдельную ст
     return { ...payment, amount: args.amount };
   });
 });
+
+test('согласие без цены оставляет прежнюю смету закрытой для оплаты и подсказывает текущую сумму', async () => {
+  const session = newSession(scenarios.find(scenario => scenario.key === 'old-estimate'));
+  const state = await runAgent(session, { action: 'analyze_message', text: 'Я согласен полностью' },
+    async lines => ({ kind: 'agreement', evidence: lines.at(-1).id }), noTool);
+  assert.equal(state.last.paymentApprovalBlocked, true);
+  assert.match(state.last.message, /Подтверждаю смету на 15\s000\s₽/);
+  assert.equal(state.payment, null);
+  await assert.rejects(confirm(session, noTool), /безусловным согласием/);
+});
