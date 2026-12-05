@@ -39,8 +39,8 @@
     </section>
     <section id="order-view" class="screen" hidden>
       <div class="order-bar">
-        <a class="return-link" href="/">← К сценариям</a>
-        <label class="scenario-switch"><span class="sr-only">Другой сценарий</span><select id="scenario-picker"></select></label>
+        <a class="return-link" href="/"><span aria-hidden="true">‹</span> Все сценарии</a>
+        <label class="scenario-switch"><span>Сценарий</span><select id="scenario-picker"></select></label>
       </div>
       <div class="page-head order-head">
         <div><h1 id="order-title">Заказ</h1><p class="meta" id="order-id"></p></div>
@@ -75,48 +75,56 @@
           <div class="total"><span>Итого</span><strong id="estimate-total"></strong></div>
         </section>
       </div>
-      <div class="dock" aria-label="Переписка и действия агента" role="group">
-        <button class="dock-button" id="agent-button" type="button" data-panel="agent-panel" aria-haspopup="dialog" aria-controls="agent-panel" aria-label="Действия агента">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01"/></svg><span class="dock-label" aria-hidden="true">Агент</span>
-        </button>
-        <button class="dock-button chat-button" type="button" data-panel="chat-panel" aria-haspopup="dialog" aria-controls="chat-panel" aria-label="Чат с клиентом">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2zM7 9h9m-9 4h6"/></svg><span class="dock-label" aria-hidden="true">Чат</span>
-        </button>
-      </div>
-      <dialog class="order-drawer" id="chat-panel" aria-labelledby="conversation-title">
-        <div class="drawer-head">
-          <h2 id="conversation-title">Чат с клиентом</h2>
-          <form method="dialog"><button type="submit" class="icon-close" aria-label="Закрыть чат" autofocus>×</button></form>
-        </div>
-        <div class="drawer-body" id="chat-scroll"><ol class="messages" id="messages"></ol></div>
-        <form class="message-form" id="message-form" hidden>
-          <label for="client-message">Новая реплика клиента</label>
-          <textarea id="client-message" rows="2" maxlength="500" required></textarea>
-          <p id="chat-error" class="error" role="alert" hidden></p>
-          <button type="submit" class="primary" id="analyze-message" disabled>Разобрать реплику</button>
-        </form>
-      </dialog>
-      <dialog class="order-drawer" id="agent-panel" aria-labelledby="history-title">
-        <div class="drawer-head">
-          <h2 id="history-title">Действия агента</h2>
-          <form method="dialog"><button type="submit" class="icon-close" aria-label="Закрыть журнал" autofocus>×</button></form>
-        </div>
-        <div class="drawer-body history">
-          <p id="mcp-capabilities" class="meta" aria-live="polite" hidden></p>
-          <p class="meta" id="empty-log">Запустите проверку, чтобы увидеть действия агента.</p>
-          <ol id="journal"></ol>
-        </div>
-      </dialog>
       <dialog class="confirm-dialog" id="refund-dialog" aria-labelledby="refund-title">
         <h2 id="refund-title">Подтвердить тестовый возврат</h2>
         <p id="refund-description"></p>
         <div class="controls">
           <button type="button" class="primary" id="confirm-refund">Подтвердить возврат</button>
-          <form method="dialog"><button class="secondary" autofocus>Отмена</button></form>
+          <form method="dialog"><button class="secondary" autofocus>Отменить</button></form>
         </div>
       </dialog>
     </section>
   </main>
   <footer class="site-footer shell"><span>Maestria</span><span id="demo-mode">Демо ЮKassa</span></footer>
+  <div class="dock" id="order-tools" aria-label="Переписка и действия агента" role="group" hidden>
+    <button class="dock-button" id="agent-button" type="button" data-panel="agent-panel" aria-haspopup="dialog" aria-controls="agent-panel">
+      <span class="dock-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01"/></svg></span><span class="dock-label">Действия агента</span>
+    </button>
+    <button class="dock-button chat-button" type="button" id="chat-button" data-panel="chat-panel" aria-haspopup="dialog" aria-controls="chat-panel">
+      <span class="dock-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 15a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2zM7 9h9m-9 4h6"/></svg></span><span class="dock-label">Чат с клиентом</span>
+    </button>
+  </div>
+  <dialog class="order-drawer" id="chat-panel" aria-labelledby="conversation-title">
+    <div class="drawer-head">
+      <div><h2 id="conversation-title">Чат с клиентом</h2><p class="meta" data-order-context hidden></p></div>
+      <form method="dialog"><button type="submit" class="icon-close" aria-label="Закрыть чат" autofocus>Закрыть</button></form>
+    </div>
+    <div class="drawer-body panel-picker" id="chat-picker" hidden>
+      <p>Выберите заказ, чтобы открыть чат.</p>
+      <ul class="panel-orders"></ul>
+    </div>
+    <div class="drawer-body" id="chat-scroll" hidden><ol class="messages" id="messages"></ol></div>
+    <form class="message-form" id="message-form" hidden>
+      <label for="client-message">Новая реплика клиента</label>
+      <textarea id="client-message" rows="2" maxlength="500" required></textarea>
+      <p id="chat-error" class="error" role="alert" hidden></p>
+      <button type="submit" class="primary" id="analyze-message" disabled>Разобрать реплику</button>
+    </form>
+  </dialog>
+  <dialog class="order-drawer" id="agent-panel" aria-labelledby="history-title">
+    <div class="drawer-head">
+      <div><h2 id="history-title">Действия агента</h2><p class="meta" data-order-context hidden></p></div>
+      <form method="dialog"><button type="submit" class="icon-close" aria-label="Закрыть журнал" autofocus>Закрыть</button></form>
+    </div>
+    <div class="drawer-body panel-picker" id="agent-picker" hidden>
+      <p>Выберите заказ, чтобы посмотреть действия агента.</p>
+      <ul class="panel-orders"></ul>
+    </div>
+    <div class="drawer-body history" id="agent-history" hidden>
+      <p id="mcp-capabilities" class="meta" aria-live="polite" hidden></p>
+      <p class="meta" id="empty-log">Запустите проверку, чтобы увидеть действия агента.</p>
+      <ol id="journal"></ol>
+    </div>
+  </dialog>
 </body>
 </html>

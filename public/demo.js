@@ -1,4 +1,4 @@
-import { amount, orderFacts, renderMap, renderSummary } from './workspace.js';
+import { amount, orderFacts, renderMap, renderPanelChoices, renderSummary } from './workspace.js';
 
 const get = id => document.getElementById(id);
 const action = get('action');
@@ -13,6 +13,7 @@ const refundDialog = get('refund-dialog');
 const scenarioPicker = get('scenario-picker');
 const chat = get('chat-panel');
 const chatScroll = get('chat-scroll');
+const agentHistory = get('agent-history');
 const chatError = get('chat-error');
 const messageForm = get('message-form');
 const messageInput = get('client-message');
@@ -31,7 +32,8 @@ document.addEventListener('click', event => {
   const link = event.target.closest('a[href]');
   if (!link || link.target || link.hasAttribute('download') || leavingPage || reduceMotion.matches ||
       event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-      link.origin !== location.origin || link.pathname !== location.pathname || link.hash || link.href === location.href) return;
+      link.origin !== location.origin || link.pathname !== location.pathname || link.hash || link.href === location.href ||
+      link.closest('dialog')) return;
   event.preventDefault();
   leavingPage = content.animate([{ opacity: 1 }, { opacity: .14, transform: 'translateY(-6px)' }],
     { duration: 115, easing: 'ease-in', fill: 'forwards' });
@@ -48,7 +50,7 @@ window.addEventListener('pageshow', event => {
 function openPanel(panel, focusInput = false) {
   if (panel.open) return;
   panel.showModal();
-  if (panel !== chat) return;
+  if (panel !== chat || !current) return;
   const evidence = chatScroll.querySelector('.evidence');
   chatScroll.scrollTop = evidence ? chatScroll.scrollTop + evidence.getBoundingClientRect().top - chatScroll.getBoundingClientRect().top - 16 : chatScroll.scrollHeight;
   if (focusInput) messageInput.focus();
@@ -220,6 +222,10 @@ function render(state) {
   renderJournal(journal, [...order.chat, ...(order.afterPayment ?? [])]);
   get('order-id').textContent = 'Заказ ' + order.id;
   get('order-title').textContent = order.title;
+  document.querySelectorAll('[data-order-context]').forEach(label => {
+    label.textContent = order.title + ' (' + order.id + ')';
+    label.hidden = false;
+  });
   document.title = order.title + ' — Maestria';
   get('estimate-version').textContent = 'Версия ' + order.estimate.version;
   get('estimate-total').textContent = amount.format(order.estimate.total);
@@ -423,6 +429,7 @@ async function loadScenario(key) {
     if (!current) scenarioPicker.replaceChildren(...data.scenarios.map(scenario => new Option(scenario.label, scenario.key)));
     current = data;
     messageInput.value = '';
+    chatError.hidden = true;
     if (data.paymentsEnabled && !paymentCapabilities && !capabilitiesLoading) void loadCapabilities();
     get('order-view').hidden = false;
     const url = new URL(location.href);
@@ -484,12 +491,21 @@ reset.addEventListener('click', () => submit('reset'));
 
 const params = new URLSearchParams(location.search);
 const summary = params.get('view') === 'summary';
-get(summary ? 'summary-link' : 'map-link').setAttribute('aria-current', 'page');
+get(summary ? 'summary-link' : 'map-link').setAttribute('aria-current', params.has('case') ? 'location' : 'page');
 if (params.has('case')) {
   await loadScenario(params.get('case'));
   if (!current) {
     get('page-error').textContent = error.textContent;
     get('page-error').hidden = false;
+  } else {
+    chatScroll.hidden = false;
+    agentHistory.hidden = false;
+    get('order-tools').hidden = false;
+    const panel = params.get('panel');
+    if (panel === 'chat' || panel === 'agent') {
+      get(`${panel}-button`).focus({ preventScroll: true });
+      openPanel(get(`${panel}-panel`));
+    }
   }
 } else {
   try {
@@ -502,6 +518,10 @@ if (params.has('case')) {
       renderSummary(data);
     }
     else renderMap(data);
+    renderPanelChoices(data.scenarios);
+    get('chat-picker').hidden = false;
+    get('agent-picker').hidden = false;
+    get('order-tools').hidden = false;
   } catch {
     get('page-error').textContent = 'Не удалось открыть демо. Обновите страницу.';
     get('page-error').hidden = false;

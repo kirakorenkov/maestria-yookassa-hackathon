@@ -41,9 +41,11 @@ const cases = {
   declined: 'Проверить прежнюю ссылку',
 };
 
-function orderLink(scenario, label, className) {
+function orderLink(scenario, label, className, panel) {
   const link = element('a', label, className);
-  link.href = '/?case=' + encodeURIComponent(scenario.key);
+  const search = new URLSearchParams({ case: scenario.key });
+  if (panel) search.set('panel', panel);
+  link.href = '/?' + search;
   return link;
 }
 
@@ -76,7 +78,7 @@ function refundFeature(scenario) {
   prices.append(priceItem('Оплачено', scenario.total), priceItem('Останется за пошив', scenario.total - scenario.refundTotal));
   feature.append(element('h2', scenario.label), element('p', 'После оплаты', 'refund-phase'),
     element('p', amount.format(scenario.refundTotal), 'refund-amount'), element('p', 'к возврату за срочность', 'refund-note'),
-    prices, orderLink(scenario, 'Открыть возврат', 'refund-link'));
+    prices, orderLink(scenario, 'Открыть сценарий возврата', 'secondary refund-link'));
   return feature;
 }
 
@@ -91,7 +93,8 @@ export function renderMap(state) {
     for (const scenario of remaining.filter(item => item.phase === phase)) {
       const row = element('li');
       const link = orderLink(scenario, '', 'scenario-row');
-      link.append(element('strong', scenario.label), element('span', cases[scenario.key] ?? scenario.description));
+      link.append(element('strong', scenario.label), element('span', cases[scenario.key] ?? scenario.description, 'row-detail'),
+        element('span', 'Открыть', 'row-action'));
       row.append(link);
       list.append(row);
     }
@@ -100,6 +103,19 @@ export function renderMap(state) {
   });
   get('other-scenarios').replaceChildren(...phases);
   get('map-view').hidden = false;
+}
+
+export function renderPanelChoices(scenarios) {
+  for (const panel of ['chat', 'agent']) {
+    const items = scenarios.map(scenario => {
+      const row = element('li');
+      const link = orderLink(scenario, '', 'panel-order-link', panel);
+      link.append(element('strong', scenario.title), element('span', scenario.label, 'meta'));
+      row.append(link);
+      return row;
+    });
+    get(`${panel}-picker`).querySelector('ul').replaceChildren(...items);
+  }
 }
 
 export function renderSummary(summary) {
@@ -117,12 +133,12 @@ export function renderSummary(summary) {
   get('summary-empty').hidden = summary.orders.length > 0;
   get('summary-orders').replaceChildren(...summary.orders.map(order => {
     const row = element('li');
-    const link = element('a', '', 'summary-order');
-    link.href = '/?case=' + order.key;
+    const link = orderLink(order, '', 'summary-order');
     const label = element('span', '', 'summary-order-label');
     label.append(element('strong', order.title), element('span', 'Заказ ' + order.id, 'meta'));
     const status = refundLabels[order.refundStatus] ?? paymentLabels[order.paymentStatus] ?? 'Согласование сметы';
-    link.append(label, element('span', status, 'stage'), element('strong', amount.format(order.total)));
+    link.append(label, element('span', status, 'stage'), element('strong', amount.format(order.total)),
+      element('span', 'Открыть', 'row-action'));
     row.append(link);
     return row;
   }));

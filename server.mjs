@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createMcpClient } from './mcp.mjs';
 import { createModelClient, newSession, runAgent, snapshot } from './agent.mjs';
 import { openOperationStore, OperationConflictError } from './operations.mjs';
-import { scenarios } from './scenarios.mjs';
+import { scenarios, scenarioList } from './scenarios.mjs';
 import { summarizeOrders } from './refund.mjs';
 
 const port = Number(process.env.PORT ?? 8787);
@@ -91,7 +91,7 @@ createServer(async (req, res) => {
         operationStore.restore(session);
         return session;
       });
-      return json(200, summarizeOrders(allOrders));
+      return json(200, { ...summarizeOrders(allOrders), scenarios: scenarioList });
     } catch {
       return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
     }
