@@ -3,7 +3,7 @@ import { Text, useWindowDimensions, View } from 'react-native';
 
 import { PageMeta } from '@/components/page-meta';
 import { usePageScroll } from '@/hooks/use-page-scroll';
-import { ContentWidth, GridWidth, Space, WideScreen } from '@/constants/design';
+import { ContentWidth, GridWidth, Radius, Space, WideScreen } from '@/constants/design';
 import { CatalogView } from '@/features/masters/CatalogView';
 import { makeStyles } from '@/features/theme/theme';
 
@@ -52,8 +52,10 @@ const useStyles = makeStyles(({ P, T }) => ({
   // не обойтись — под ней сразу заголовок раздела, и две горизонтали подряд
   // читаются как сбой вёрстки
   intro: {
-    backgroundColor: P.sand,
-    borderRadius: 14,
+    backgroundColor: P.atelierPaper,
+    borderWidth: 1,
+    borderColor: P.line,
+    borderRadius: Radius.lg,
     paddingVertical: Space.lg,
     paddingHorizontal: Space.lg + 2,
     marginBottom: Space.lg,

@@ -32,7 +32,9 @@ const refundRules = [
 export function createModelClient(url, model, apiKey) {
   return async function decide(chat, purpose = 'agreement') {
     const transcript = chat.map(line => line.id + '. ' + line.author + ': ' + line.text).join('\n');
-    const response = await fetch(new URL('/v1/chat/completions', url), {
+    const endpoint = new URL(url);
+    if (!endpoint.pathname.endsWith('/chat/completions')) endpoint.pathname = '/v1/chat/completions';
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

@@ -87,14 +87,18 @@ export function YooKassaDemoPayment({ orderId, estimateId }: { orderId: string; 
       <Text accessibilityLiveRegion="polite" style={styles.note}>
         {errorText || (payment ? descriptions[payment.status] : 'Для проверки используйте тестовую карту ЮKassa.')}
       </Text>
-      <Pressable disabled={analyzing} style={styles.secondary} onPress={() => void analyzeChat()}>
-        <Text style={styles.secondaryText}>{analyzing ? 'Qwen читает переписку…' : 'Проверить переписку с Qwen'}</Text>
-      </Pressable>
-      {analysis && (
-        <View accessibilityLiveRegion="polite">
-          <Text style={styles.note}>{analysis.summary}</Text>
-          {analysis.evidence && <Text style={styles.note}>«{analysis.evidence}»</Text>}
-        </View>
+      {process.env.EXPO_PUBLIC_YOOKASSA_DEMO_QWEN_ENABLED === '1' && (
+        <>
+          <Pressable disabled={analyzing} style={styles.secondary} onPress={() => void analyzeChat()}>
+            <Text style={styles.secondaryText}>{analyzing ? 'Qwen читает переписку…' : 'Проверить переписку с Qwen'}</Text>
+          </Pressable>
+          {analysis && (
+            <View accessibilityLiveRegion="polite">
+              <Text style={styles.note}>{analysis.summary}</Text>
+              {analysis.evidence && <Text style={styles.note}>«{analysis.evidence}»</Text>}
+            </View>
+          )}
+        </>
       )}
       <View style={styles.actions}>
         {canCreate ? (

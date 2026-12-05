@@ -412,6 +412,7 @@ const WEB_FALLBACK =
 const font = (family: string) => (Platform.OS === 'web' ? family + WEB_FALLBACK : family);
 
 export const FontFamily = {
+  atelierDisplay: font("Cormorant Garamond, Georgia, serif"),
   /** Логотип «maestria» — строчными, вплотную. Только он. */
   logo: font('Outfit_500Medium'),
   regular: font('Onest_400Regular'),

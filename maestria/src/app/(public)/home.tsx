@@ -1191,7 +1191,7 @@ const useStyles = makeStyles(({ P, T }) => ({
     ...T.h1,
     fontSize: 34,
     lineHeight: 38,
-    ...(Platform.OS === 'web' && { fontFamily: 'Cormorant Garamond, Georgia, serif', fontWeight: '600' }),
+    ...(Platform.OS === 'web' && { fontFamily: FontFamily.atelierDisplay, fontWeight: '600' }),
   },
   h1Wide: { fontSize: 52, lineHeight: 56, letterSpacing: -1.6, maxWidth: 15 * 34 },
   lead: {

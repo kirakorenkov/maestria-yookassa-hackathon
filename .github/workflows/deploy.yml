@@ -77,6 +77,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_SITE_URL: ${{ vars.EXPO_PUBLIC_SITE_URL }}
           EXPO_PUBLIC_YOOKASSA_DEMO_ORDER_ID: ${{ vars.EXPO_PUBLIC_YOOKASSA_DEMO_ORDER_ID }}
+          EXPO_PUBLIC_YOOKASSA_DEMO_QWEN_ENABLED: ${{ vars.EXPO_PUBLIC_YOOKASSA_DEMO_QWEN_ENABLED }}
           # Ключ Яндекс.Карт — тоже публичный: он уходит в браузер вместе со
           # скриптом карт. Защищается не секретностью, а списком доменов
           # в кабинете Яндекса
