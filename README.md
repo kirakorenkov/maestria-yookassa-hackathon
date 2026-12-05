@@ -12,40 +12,60 @@
 
 ## Запуск
 
-1. Установите Node.js 24 и запустите llama.cpp с моделью Qwen3 4B. Можно выбрать версию для своего компьютера из [релизов llama.cpp](https://github.com/ggml-org/llama.cpp/releases) и скачать [Qwen3-4B в формате GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF).
-2. Откройте терминал в папке, куда распаковали llama.cpp и положили файл модели. Запустите сервер модели.
+### Карта заказов без токена и модели
 
-   ```powershell
-   .\llama-server.exe --model Qwen3-4B-Q4_K_M.gguf --alias qwen3-4b --host 127.0.0.1 --port 8087 --ctx-size 4096 --parallel 1 --jinja
-   ```
+Установите Node.js 24. В новом терминале, где не задан `YOOKASSA_MCP_TOKEN`, выполните из корня репозитория:
 
-   На macOS и Linux замените .\llama-server.exe на ./llama-server.
+```sh
+node --version
+node server.mjs
+```
 
-3. Используйте токен тестового магазина команды. Если доступ в [боте хакатона ЮKassa](https://t.me/yookassa_hack_dev_bot) есть только у капитана, он может запустить демо у себя и провести общий тест по демонстрации экрана. Для самостоятельных запусков другими участниками уточните в ветке трека, какой доступ предоставляет организатор. Демо подключается через MCP-токен, пароль от личного кабинета для запуска не требуется.
+Откройте [карту заказов](http://127.0.0.1:8787/) и выберите «Частичный возврат». Это [основной заказ М-076](http://127.0.0.1:8787/?case=partial-refund) со сметой на 9 500 ₽. На карте доступны шесть тестовых заказов. Для разбора переписки запустите модель, для платёжных действий подключите тестовый магазин.
 
-   PowerShell 7:
+### Разбор переписки с Qwen
 
-   ~~~powershell
-   $env:YOOKASSA_MCP_TOKEN = Read-Host 'Токен MCP ЮKassa' -MaskInput
-   node check-mcp.mjs
-   node server.mjs
-   ~~~
+Скачайте [llama.cpp для своей платформы](https://github.com/ggml-org/llama.cpp/releases) и [Qwen3-4B в формате GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF). Положите файл модели рядом с `llama-server` или укажите его полный путь в `--model`. Оставьте сервер модели запущенным в отдельном терминале.
 
-   macOS и Linux, Bash:
+```sh
+./llama-server --model Qwen3-4B-Q4_K_M.gguf --alias qwen3-4b --host 127.0.0.1 --port 8087 --ctx-size 4096 --parallel 1 --jinja
+```
 
-   ~~~bash
-   read -rs -p 'Токен MCP ЮKassa: ' YOOKASSA_MCP_TOKEN
-   printf '\n'
-   export YOOKASSA_MCP_TOKEN
-   node check-mcp.mjs
-   node server.mjs
-   ~~~
+В Windows PowerShell используйте `.\llama-server.exe` вместо `./llama-server`. Из корня репозитория выполните `node check-model.mjs`, затем откройте разбор переписки в демо. По умолчанию `MODEL_URL` равен `http://127.0.0.1:8087`, `MODEL_NAME` равен `qwen3-4b`, `PORT` демо равен `8787`. Эти значения можно переопределить в окружении.
 
-   Проверка подключения запрашивает список платежей без создания операций. Её можно запустить до скачивания языковой модели.
+### Подключение тестового магазина ЮKassa
 
-4. Откройте [локальное демо](http://127.0.0.1:8787). Дополнительные параметры — MODEL_URL, MODEL_NAME и PORT.
+Возьмите MCP-токен тестового магазина команды из [бота хакатона](https://t.me/yookassa_hack_dev_bot). Если доступ есть только у капитана, проверку можно провести на его машине с демонстрацией экрана. Остановите прежний сервер демо через `Ctrl+C`, затем введите токен скрытым вводом и запустите сервер из корня репозитория.
 
-Участники без токена могут запустить модель и выполнить node server.mjs. В этом режиме доступны карта, все переписки, вывод Qwen и черновик напоминания. Оплата, возврат и проверка чека доступны при запуске с токеном.
+PowerShell 7
+
+```powershell
+$env:YOOKASSA_MCP_TOKEN = Read-Host 'Токен MCP ЮKassa' -MaskInput
+node check-mcp.mjs
+node server.mjs
+```
+
+macOS, zsh
+
+```zsh
+read -rs 'YOOKASSA_MCP_TOKEN?Токен MCP ЮKassa: '
+printf '\n'
+export YOOKASSA_MCP_TOKEN
+node check-mcp.mjs
+node server.mjs
+```
+
+Linux или macOS, Bash
+
+```bash
+read -rs -p 'Токен MCP ЮKassa: ' YOOKASSA_MCP_TOKEN
+printf '\n'
+export YOOKASSA_MCP_TOKEN
+node check-mcp.mjs
+node server.mjs
+```
+
+`node check-mcp.mjs` запрашивает список платежей. Команда доступна без Qwen и не создаёт операций.
 
 ## MCP ЮKassa в другом клиенте
 
@@ -66,8 +86,12 @@
 
 ## Проверки
 
-```powershell
+```sh
 node --test
 ```
 
-Автоматические тесты проверяют согласие, смету, повторный запрос, сверку оплаты, чек и возврат. Интернет и токен для них не нужны. Чтобы проверить решения работающей локальной модели, запустите сервер модели и выполните node check-model.mjs.
+Автоматические тесты проверяют согласие, смету, повторный запрос, сверку оплаты, чек и возврат. Интернет, модель и токен для них не нужны.
+
+Чтобы проследить путь от реплики до платежа, откройте `createModelClient` и `runAgent` в [agent.mjs](agent.mjs). Здесь же `paymentArguments` берёт сумму из сметы, а `checkPayment` сверяет ответ ЮKassa. В [mcp.mjs](mcp.mjs) `invoke` передаёт вызов через `tools/call`. Тест «сервер берёт сумму из сметы и повторно использует существующую ссылку» в [agent.test.mjs](agent.test.mjs) проверяет передачу суммы в `create_payment` и повторное использование ссылки.
+
+Проверка чистого клона для [#8](https://github.com/kirakorenkov/maestria-yookassa-hackathon/issues/8) на коммите `12e77de56aceed80c72830208bad397fc15aeecc` с Node.js `24.21.0`. Сервер запустился на `127.0.0.1:8787` без токена и модели, карта и М-076 открылись, `node --test` прошёл 14 из 14 тестов. Разбор работающей Qwen и вызовы тестового магазина проверяются отдельно.
