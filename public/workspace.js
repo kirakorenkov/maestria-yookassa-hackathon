@@ -35,59 +35,82 @@ function element(tag, text, className) {
 }
 
 const cases = {
-  'old-estimate': ['Смета выросла на 3\u00a0000\u00a0₽', 'Ждём согласия на новую цену.'],
-  'paid-receipt': ['Оплата и чек', 'Сверяем платёж на 2\u00a0500\u00a0₽.'],
-  'partial-refund': ['Частичный возврат', '1\u00a0500\u00a0₽ за срочность к возврату.'],
-  condition: ['Условное согласие', 'Нужно уточнить условие клиента.'],
-  'no-reply': ['Клиент молчит', 'Готовим напоминание.'],
-  declined: ['Оплата не прошла', 'Проверяем прежнюю ссылку.'],
+  condition: 'Нужно уточнить условие клиента',
+  'no-reply': 'Подготовить напоминание',
+  'paid-receipt': 'Сверить оплату и найти чек',
+  declined: 'Проверить прежнюю ссылку',
 };
 
-function cardLink(scenario, featured) {
-  const [title, description] = cases[scenario.key] ?? [scenario.label, scenario.description];
-  const link = element('a', '', featured ? 'journey-card featured' : 'journey-card compact');
+function orderLink(scenario, label, className) {
+  const link = element('a', label, className);
   link.href = '/?case=' + encodeURIComponent(scenario.key);
-  const context = featured ? scenario.title : scenario.phase;
-  link.append(element('span', context, 'case-context'), element('h3', title), element('p', description));
-  const arrow = element('span', '', 'case-arrow');
-  arrow.setAttribute('aria-hidden', 'true');
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  const path = document.createElementNS(svg.namespaceURI, 'path');
-  svg.setAttribute('viewBox', '0 0 20 20');
-  path.setAttribute('d', 'M5.5 14.5l9-9m-6 0h6v6');
-  svg.append(path);
-  arrow.append(svg);
-  link.append(arrow);
   return link;
 }
 
+function priceItem(label, value) {
+  const item = element('div');
+  item.append(element('dt', label), element('dd', amount.format(value)));
+  return item;
+}
+
+function jacketFeature(scenario) {
+  const feature = element('article', '', 'jacket-feature');
+  const copy = element('div', '', 'jacket-copy');
+  const prices = element('dl', '', 'jacket-prices');
+  prices.append(priceItem('Согласовано', scenario.previousTotal), priceItem('Новая цена', scenario.total));
+  const photo = element('img', '', 'jacket-photo');
+  photo.src = '/atelier-jacket.jpg';
+  photo.alt = '';
+  photo.width = 900;
+  photo.height = 675;
+  photo.fetchPriority = 'high';
+  copy.append(element('h2', 'Смета на жакет выросла'), prices, element('p', 'Ждём согласия клиента.'),
+    orderLink(scenario, 'Открыть заказ на жакет', 'primary'));
+  feature.append(copy, photo);
+  return feature;
+}
+
+function refundFeature(scenario) {
+  const feature = element('article', '', 'refund-feature');
+  const prices = element('dl', '', 'refund-prices');
+  prices.append(priceItem('Оплачено', scenario.total), priceItem('Останется за пошив', scenario.total - scenario.refundTotal));
+  feature.append(element('h2', scenario.label), element('p', 'После оплаты', 'refund-phase'),
+    element('p', amount.format(scenario.refundTotal), 'refund-amount'), element('p', 'к возврату за срочность', 'refund-note'),
+    prices, orderLink(scenario, 'Открыть возврат', 'refund-link'));
+  return feature;
+}
+
 export function renderMap(state) {
-  const featuredKeys = new Set(['old-estimate', 'paid-receipt', 'partial-refund']);
-  const phases = state.phases.map((phase, index) => {
-    const section = element('section', '', 'journey-phase');
-    const title = element('h2', phase);
-    title.id = 'phase-' + index;
-    section.setAttribute('aria-labelledby', title.id);
-    const entries = state.scenarios.filter(item => item.phase === phase);
-    const featured = entries.find(item => featuredKeys.has(item.key)) ?? entries[0];
-    section.append(title);
-    if (featured) section.append(cardLink(featured, true));
+  const jacket = state.scenarios.find(scenario => scenario.key === 'old-estimate');
+  const refund = state.scenarios.find(scenario => scenario.key === 'partial-refund');
+  get('map-highlights').replaceChildren(jacketFeature(jacket), refundFeature(refund));
+  const remaining = state.scenarios.filter(scenario => scenario !== jacket && scenario !== refund);
+  const phases = state.phases.filter(phase => remaining.some(scenario => scenario.phase === phase)).map(phase => {
+    const section = element('section', '', 'scenario-group');
+    const list = element('ul');
+    for (const scenario of remaining.filter(item => item.phase === phase)) {
+      const row = element('li');
+      const link = orderLink(scenario, '', 'scenario-row');
+      link.append(element('strong', scenario.label), element('span', cases[scenario.key] ?? scenario.description));
+      row.append(link);
+      list.append(row);
+    }
+    section.append(element('h3', phase), list);
     return section;
   });
-  get('journey').replaceChildren(...phases);
-  get('other-scenarios').replaceChildren(...state.scenarios.filter(item => !featuredKeys.has(item.key)).map(item => cardLink(item, false)));
+  get('other-scenarios').replaceChildren(...phases);
   get('map-view').hidden = false;
 }
 
 export function renderSummary(summary) {
   const metrics = [
+    ['После возвратов', amount.format(summary.net)],
     ['Оплачено', amount.format(summary.paid)],
     ['Возвращено', amount.format(summary.refunded)],
-    ['После возвратов', amount.format(summary.net)],
     ['Ждут оплаты', String(summary.awaiting)],
   ];
   get('summary-metrics').replaceChildren(...metrics.map(([label, total]) => {
-    const item = element('div', '', 'card');
+    const item = element('div');
     item.append(element('dt', label), element('dd', total));
     return item;
   }));

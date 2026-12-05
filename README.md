@@ -85,7 +85,7 @@ node server.mjs
 
 | Экран | Монитор | 390 px |
 | --- | --- | --- |
-| Карта сценариев | [Карта](docs/screenshots/scenarios.png) | |
+| Карта сценариев | [Карта](docs/screenshots/scenarios.png) | [Карта](docs/screenshots/scenarios-390.png) |
 | Пошив жакета | [Заказ](docs/screenshots/jacket.png) | [Заказ](docs/screenshots/jacket-390.png) |
 | Частичный возврат | [Результат](docs/screenshots/refund.png) | [Результат](docs/screenshots/refund-390.png) |
 

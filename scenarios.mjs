@@ -81,4 +81,8 @@ export const scenarios = [
 }));
 
 export const order = scenarios[0];
-export const scenarioList = scenarios.map(({ key, label, phase, id, title, description }) => ({ key, label, phase, id, title, description }));
+export const scenarioList = scenarios.map(({ key, label, phase, id, title, description, estimate, previousEstimate, refundLine }) => ({
+  key, label, phase, id, title, description, total: estimate.total,
+  ...(previousEstimate && { previousTotal: previousEstimate.total }),
+  ...(refundLine && { refundTotal: estimate.items.find(([item]) => item === refundLine)?.[1] }),
+}));
