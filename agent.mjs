@@ -46,11 +46,15 @@ export function createModelClient(url, model) {
         temperature: 0,
         max_tokens: 120,
         chat_template_kwargs: { enable_thinking: false },
-                response_format: {
+        response_format: {
           type: 'json_schema',
-          schema: purpose === 'refund'
-            ? { ...responseSchema, properties: { ...responseSchema.properties, kind: { type: 'string', enum: refundKinds } } }
-            : responseSchema,
+          json_schema: {
+            name: purpose === 'refund' ? 'refund_decision' : 'agreement_decision',
+            strict: true,
+            schema: purpose === 'refund'
+              ? { ...responseSchema, properties: { ...responseSchema.properties, kind: { type: 'string', enum: refundKinds } } }
+              : responseSchema,
+          },
         },
       }),
       signal: AbortSignal.timeout(30000),
