@@ -8,7 +8,7 @@ const port = Number(process.env.PORT ?? 8787);
 const origin = 'http://127.0.0.1:' + port;
 const token = process.env.YOOKASSA_MCP_TOKEN;
 if (!token) throw new Error('Задайте YOOKASSA_MCP_TOKEN для конкурсного магазина.');
-const callTool = createMcpClient(token);
+const { callTool } = createMcpClient(token);
 const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-4b');
 const sessions = new Map();
 const page = await readFile(new URL('./public/index.html', import.meta.url));

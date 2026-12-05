@@ -86,18 +86,36 @@ export function createMcpClient(token) {
     if (!allowedTools.every(name => catalog.tools?.some(tool => tool.name === name))) {
       throw new Error('В MCP недоступны нужные инструменты оплаты.');
     }
+    return catalog.tools.map(tool => tool.name);
   }
 
-  return async function callTool(name, args) {
-    if (!allowedTools.includes(name)) throw new Error('Инструмент недоступен в демо.');
+  function connect() {
     ready ??= initialize().catch(error => {
       session = protocol = ready = undefined;
       throw error;
     });
-    await ready;
+    return ready;
+  }
+
+  async function invoke(name, args) {
     const result = await send('tools/call', { name, arguments: args });
     if (result.isError) throw new Error('ЮKassa не подтвердила выполнение операции.');
     const text = result.content?.find(block => block.type === 'text')?.text;
     return result.structuredContent ?? JSON.parse(text);
+  }
+
+  return {
+    async checkConnection() {
+      const tools = await connect();
+      const listPayments = tools.find(name => ['get_payments', 'get_payments_list'].includes(name));
+      if (!listPayments) throw new Error('В MCP недоступно чтение платежей.');
+      const result = await invoke(listPayments, { limit: 1 });
+      if (!Array.isArray(result?.items)) throw new Error('ЮKassa вернула неожиданный список платежей.');
+    },
+    async callTool(name, args) {
+      if (!allowedTools.includes(name)) throw new Error('Инструмент недоступен в демо.');
+      await connect();
+      return invoke(name, args);
+    },
   };
 }

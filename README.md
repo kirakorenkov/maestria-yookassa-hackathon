@@ -5,20 +5,41 @@
 ## Запуск
 
 1. Установите Node.js 24 и запустите llama.cpp с моделью Qwen3 4B. Можно выбрать версию для своего компьютера из [релизов llama.cpp](https://github.com/ggml-org/llama.cpp/releases) и скачать [Qwen3-4B в формате GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF).
-2. Запустите модель командой ниже. Сервер модели слушает только этот компьютер.
+2. Откройте терминал в папке, куда распаковали llama.cpp и положили файл модели. Запустите сервер модели.
 
    ```powershell
-   llama-server --model Qwen3-4B-Q4_K_M.gguf --alias qwen3-4b --host 127.0.0.1 --port 8087 --ctx-size 4096 --parallel 1 --jinja
+   .\llama-server.exe --model Qwen3-4B-Q4_K_M.gguf --alias qwen3-4b --host 127.0.0.1 --port 8087 --ctx-size 4096 --parallel 1 --jinja
    ```
 
-3. В PowerShell 7 задайте токен тестового магазина из бота хакатона и запустите приложение.
+   На macOS и Linux замените .\llama-server.exe на ./llama-server.
 
-   ```powershell
+3. Возьмите данные своего тестового магазина в [боте хакатона ЮKassa](https://t.me/yookassa_hack_dev_bot). Введите MCP-токен у себя на компьютере. Для подключения демо достаточно токена, пароль от личного кабинета приложению не нужен.
+
+   PowerShell 7:
+
+   ~~~powershell
    $env:YOOKASSA_MCP_TOKEN = Read-Host 'Токен MCP ЮKassa' -MaskInput
+   node check-mcp.mjs
    node server.mjs
-   ```
+   ~~~
 
-4. Откройте [локальное демо](http://127.0.0.1:8787). Дополнительные параметры — `MODEL_URL`, `MODEL_NAME` и `PORT`.
+   macOS и Linux, Bash:
+
+   ~~~bash
+   read -rs -p 'Токен MCP ЮKassa: ' YOOKASSA_MCP_TOKEN
+   printf '\n'
+   export YOOKASSA_MCP_TOKEN
+   node check-mcp.mjs
+   node server.mjs
+   ~~~
+
+   Проверка подключения запрашивает список платежей без создания операций. Её можно запустить до скачивания языковой модели.
+
+4. Откройте [локальное демо](http://127.0.0.1:8787). Дополнительные параметры — MODEL_URL, MODEL_NAME и PORT.
+
+## MCP ЮKassa в другом клиенте
+
+Если хотите отдельно попробовать инструменты в клиенте с поддержкой MCP по Streamable HTTP, укажите адрес https://mcp.yookassa.ru/hackathon. В закрытом поле заголовков клиента задайте Authorization со значением Bearer <ваш токен>. Используйте токен, выданный для вашего тестового магазина. В демо настройки уже заданы, достаточно ввести токен при запуске.
 
 ## Сценарий
 
