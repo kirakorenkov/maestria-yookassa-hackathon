@@ -1,23 +1,42 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { createMcpClient } from './mcp.mjs';
 import { createModelClient, newSession, runAgent, snapshot } from './agent.mjs';
+import { openOperationStore, OperationConflictError } from './operations.mjs';
 import { scenarios } from './scenarios.mjs';
 import { summarizeOrders } from './refund.mjs';
+import { createRehearsalMcp } from './rehearsal.mjs';
 
 const port = Number(process.env.PORT ?? 8787);
 const origin = 'http://127.0.0.1:' + port;
 const token = process.env.YOOKASSA_MCP_TOKEN;
-const mcp = token ? createMcpClient(token) : null;
+const rehearsal = process.env.MAESTRIA_REHEARSAL === '1';
+const mcp = rehearsal ? createRehearsalMcp() : token ? createMcpClient(token) : null;
 const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-4b');
+const operationStore = openOperationStore(rehearsal ? ':memory:' :
+  process.env.MAESTRIA_STATE_PATH ?? fileURLToPath(new URL('./.maestria/operations.sqlite', import.meta.url)));
 const sessions = new Map();
 const page = await readFile(new URL('./public/index.html', import.meta.url));
 const css = await readFile(new URL('./public/demo.css', import.meta.url));
 const script = await readFile(new URL('./public/demo.js', import.meta.url));
 const workspace = await readFile(new URL('./public/workspace.js', import.meta.url));
-const regular = await readFile(new URL('./public/onest-regular.ttf', import.meta.url));
-const semibold = await readFile(new URL('./public/onest-semibold.ttf', import.meta.url));
+const jacket = await readFile(new URL('./public/atelier-jacket.jpg', import.meta.url));
+const fontNames = ['fonts.css', 'manrope-latin.woff2', 'manrope-cyrillic.woff2',
+  'cormorant-normal-latin.woff2', 'cormorant-normal-cyrillic.woff2'];
+const fonts = new Map(await Promise.all(fontNames.map(async name => [
+  '/fonts/' + name, await readFile(new URL('./public/fonts/' + name, import.meta.url)),
+])));
+const requiredMcpCapability = new Map([
+  ['confirm', ['createPayment', 'В каталоге MCP нет полного набора для создания и проверки оплаты.']],
+  ['retry', ['createPayment', 'В каталоге MCP нет полного набора для создания и проверки оплаты.']],
+  ['check', ['readPayment', 'В каталоге MCP нет инструмента проверки оплаты.']],
+  ['receipt', ['receipts', 'В каталоге MCP нет инструмента проверки чека.']],
+  ['prepare_refund', ['createRefund', 'В каталоге MCP нет полного набора для возврата.']],
+  ['confirm_refund', ['createRefund', 'В каталоге MCP нет полного набора для возврата.']],
+  ['check_refund', ['readRefund', 'В каталоге MCP нет инструмента проверки возврата.']],
+]);
 
 function send(res, status, type, content) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -28,20 +47,30 @@ createServer(async (req, res) => {
   const url = new URL(req.url, origin);
   const path = url.pathname;
   if (req.headers.host !== new URL(origin).host) return send(res, 403, 'text/plain', 'Forbidden');
+  const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
+    JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp), rehearsal }));
   if (req.method === 'GET') {
     if (path === '/') return send(res, 200, 'text/html; charset=utf-8', page);
     if (path === '/demo.css') return send(res, 200, 'text/css; charset=utf-8', css);
     if (path === '/demo.js') return send(res, 200, 'text/javascript; charset=utf-8', script);
     if (path === '/workspace.js') return send(res, 200, 'text/javascript; charset=utf-8', workspace);
-    if (path === '/onest-regular.ttf') return send(res, 200, 'font/ttf', regular);
-    if (path === '/onest-semibold.ttf') return send(res, 200, 'font/ttf', semibold);
+    if (path === '/atelier-jacket.jpg') return send(res, 200, 'image/jpeg', jacket);
+    if (fonts.has(path)) {
+      const type = path.endsWith('.css') ? 'text/css; charset=utf-8' : 'font/woff2';
+      return send(res, 200, type, fonts.get(path));
+    }
+    if (path === '/api/capabilities') {
+      try {
+        return json(200, { capabilities: mcp ? await mcp.capabilities({ refresh: true }) : null });
+      } catch {
+        return json(502, { error: 'Не удалось получить каталог MCP ЮKassa.' });
+      }
+    }
   }
   if ((path !== '/api/order' || !['GET', 'POST'].includes(req.method)) && !(path === '/api/summary' && req.method === 'GET')) {
     return send(res, 404, 'text/plain', 'Not found');
   }
 
-  const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
-    JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp) }));
   if (req.method === 'POST' &&
       (req.headers.origin !== origin || !req.headers['content-type']?.startsWith('application/json'))) {
     return json(403, { error: 'Действие доступно со страницы демо.' });
@@ -58,23 +87,68 @@ createServer(async (req, res) => {
     res.setHeader('Set-Cookie', 'maestria_demo=' + sid + '; Path=/; HttpOnly; SameSite=Strict');
   }
   const group = sessions.get(sid);
-  if (path === '/api/summary') return json(200, summarizeOrders(group.values()));
+  if (path === '/api/summary') {
+    try {
+      const allOrders = scenarios.map(scenario => {
+        const session = group.get(scenario.key) ?? newSession(scenario);
+        operationStore.restore(session);
+        return session;
+      });
+      return json(200, summarizeOrders(allOrders));
+    } catch {
+      return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
+    }
+  }
   if (!group.has(key)) group.set(key, newSession(order));
   const session = group.get(key);
+
+  try {
+    operationStore.restore(session);
+  } catch {
+    return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
+  }
   if (req.method === 'GET') return json(200, snapshot(session));
 
   try {
+    req.setEncoding('utf8');
     let body = '';
     for await (const chunk of req) {
       body += chunk;
-      if (body.length > 1024) return json(413, { error: 'Запрос слишком большой.' });
+      if (body.length > 4096) return json(413, { error: 'Запрос слишком большой.' });
     }
     const request = JSON.parse(body);
-    if (!mcp && !['analyze', 'draft', 'reset'].includes(request.action)) {
+    if (rehearsal && request.action === 'simulate_checkout') {
+      if (session.busy || session.payment?.status !== 'pending' || session.uncertain || session.operationConflict) {
+        return json(409, { ...snapshot(session), error: 'Сначала создайте и откройте ожидающий платёж.' });
+      }
+      mcp.settle(session.payment.id, request.outcome);
+      request.action = 'check';
+    }
+    if (!mcp && !['analyze', 'analyze_message', 'draft', 'reset'].includes(request.action)) {
       return json(503, { ...snapshot(session), error: 'Для тестовой оплаты запустите демо с токеном ЮKassa.' });
     }
-    return json(200, await runAgent(session, request, decide, mcp?.callTool));
+    const requirement = requiredMcpCapability.get(request.action);
+    let capabilities;
+    if (requirement) {
+      const [capability, error] = requirement;
+      try {
+        capabilities = await mcp.capabilities({ refresh: true });
+      } catch {
+        return json(502, { ...snapshot(session), capabilities: null, error: 'Не удалось получить каталог MCP ЮKassa.' });
+      }
+      if (!capabilities[capability]) return json(503, { ...snapshot(session), capabilities, error });
+    }
+    const state = await runAgent(session, request, decide, mcp?.callTool, operationStore);
+    return json(200, { ...state, ...(capabilities && { capabilities }) });
   } catch (error) {
+    if (error instanceof OperationConflictError) {
+      try {
+        operationStore.restore(session);
+      } catch {
+        return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
+      }
+      return json(409, { ...snapshot(session), error: error.message });
+    }
     if (session.refundUncertain) {
       return json(502, { ...snapshot(session), error: 'Не удалось сверить возврат. Проверьте историю тестового магазина перед повтором.' });
     }
