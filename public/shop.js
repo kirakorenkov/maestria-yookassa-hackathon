@@ -8,6 +8,7 @@ const details = document.querySelector('.product-details');
 const photo = get('model-photo');
 const photoChoices = get('photo-choices');
 const caption = get('photo-caption');
+get('local-scenarios').hidden = location.protocol !== 'http:' || location.hostname !== '127.0.0.1';
 const pointerMotion = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
 const reducedGlass = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)');
 const places = ['center', 'right', 'left'];

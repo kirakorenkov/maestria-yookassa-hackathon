@@ -383,7 +383,7 @@ dialog::backdrop { background: rgb(65 48 53 / 26%); }
   main { padding-block: 16px 116px; }
   .page-head { margin-bottom: 24px; }
   .page-head h1 { font-size: clamp(2.35rem, 9.6vw, 2.8rem); }
-  .map-head { margin-block: 6px 16px; }
+  .map-head { flex-wrap: wrap; align-items: start; margin-block: 6px 16px; }
   .map-highlights { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .jacket-feature { grid-template-columns: minmax(0, 1fr); }
   .jacket-copy { padding: 18px; }

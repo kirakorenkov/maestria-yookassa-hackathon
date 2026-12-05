@@ -63,6 +63,7 @@ const requiredMcpCapability = new Map([
   ['confirm_refund', ['createRefund', 'В каталоге MCP нет полного набора для возврата.']],
   ['check_refund', ['readRefund', 'В каталоге MCP нет инструмента проверки возврата.']],
 ]);
+const legacyViews = new Set(['catalog', 'master', 'request', 'scenarios', 'summary']);
 
 function send(res, status, type, content) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -70,17 +71,19 @@ function send(res, status, type, content) {
 }
 
 createServer(async (req, res) => {
-  const url = new URL(req.url, origin);
-  const path = url.pathname;
   if (req.headers.host !== new URL(origin).host) return send(res, 403, 'text/plain', 'Forbidden');
+  let url;
+  try { url = new URL(req.url, origin); } catch { return send(res, 400, 'text/plain', 'Bad request'); }
+  const path = url.pathname;
+  const legacyView = path === '/' && (url.searchParams.has('case') || legacyViews.has(url.searchParams.get('view')));
   if (await requests(req, res, path)) return;
-  if (publicMode && (path.startsWith('/api/') || (path === '/' && url.search))) {
+  if (publicMode && (path.startsWith('/api/') || legacyView)) {
     return send(res, 404, 'text/plain; charset=utf-8', 'Страница не найдена');
   }
   const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
     JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp), rehearsal }));
   if (req.method === 'GET') {
-    if (path === '/' && !url.search) {
+    if (path === '/' && !legacyView) {
       const { type, content } = designFiles.get('/shop');
       return send(res, 200, type, content);
     }
