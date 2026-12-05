@@ -77,7 +77,11 @@ test('через HTTP предложение тройки меняет верс�
     for await (const chunk of req) body += chunk;
     assert.doesNotMatch(body, /YOOKASSA_MCP_TOKEN/);
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ choices: [{ message: { content: '{"intent":"new_item"}' } }] }));
+    const payload = JSON.parse(body);
+    const result = payload.response_format.json_schema.name === 'master_reply'
+      ? { reply: 'Пошив тройки — [[LINE_TOTAL]]. Общий итог [[PROPOSED_TOTAL]]. Добавляем?' }
+      : { intent: 'new_item', productId: 'suit_three', quantity: 1 };
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(result) } }] }));
   });
   model.listen(0, '127.0.0.1');
   await once(model, 'listening');

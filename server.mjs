@@ -8,6 +8,7 @@ import { openOperationStore, OperationConflictError } from './operations.mjs';
 import { scenarios } from './scenarios.mjs';
 import { summarizeOrders } from './refund.mjs';
 import { createMasterModelClient } from './master-agent.mjs';
+import { createOrderModelClient } from './order-agent.mjs';
 import { converse } from './conversation.mjs';
 
 const port = Number(process.env.PORT ?? 8787);
@@ -24,7 +25,8 @@ if (process.env.DEMO_ORIGIN) {
 const token = process.env.YOOKASSA_MCP_TOKEN;
 const mcp = token ? createMcpClient(token) : null;
 const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
-const classifyMaster = createMasterModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
+const classifyOrder = createOrderModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
+const speakMaster = createMasterModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
 const operationStore = openOperationStore(process.env.MAESTRIA_STATE_PATH ?? fileURLToPath(new URL('./.maestria/operations.sqlite', import.meta.url)));
 const sessions = new Map();
 const page = await readFile(new URL('./public/index.html', import.meta.url));
@@ -139,7 +141,7 @@ createServer(async (req, res) => {
     }
     const request = JSON.parse(body);
     if (['chat_message', 'master_reply'].includes(request.action)) {
-      await converse(session, request, { classify: classifyMaster, decide, store: operationStore });
+      await converse(session, request, { classify: classifyOrder, speak: speakMaster, decide, store: operationStore });
       return json(200, snapshot(session));
     }
     if (request.action === 'accept_estimate_change') {

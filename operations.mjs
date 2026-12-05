@@ -63,7 +63,7 @@ export function openOperationStore(path) {
 
   return {
     currentOrder,
-    applyEstimate(session, offerId, consentText) {
+    applyEstimate(session, offerId, consentText, masterReply) {
       const next = validateEstimateOffer(session, offerId);
       if (consentText !== undefined) {
         if (typeof consentText !== 'string' || !isEstimateConsent(consentText, session.estimateOffer)) throw new Error('Нужно согласие на предложенную стоимость.');
@@ -71,7 +71,7 @@ export function openOperationStore(path) {
         const id = Math.max(...lines.map(line => line.id ?? 0), 0) + 1;
         next.chat = [...lines, { id, author: 'Клиент', time: '', text: consentText,
           acceptedEstimateVersion: next.estimate.version, acceptedEstimateTotal: next.estimate.total },
-          { id: id + 1, author: 'Мастер', time: '', text: `Договорились! Добавил в заказ. Общая стоимость — ${new Intl.NumberFormat('ru-RU').format(next.estimate.total)} ₽.` }];
+          { id: id + 1, author: 'Мастер', time: '', text: masterReply ?? `Договорились! Добавил в заказ. Общая стоимость — ${new Intl.NumberFormat('ru-RU').format(next.estimate.total)} ₽.` }];
       }
       db.exec('BEGIN IMMEDIATE');
       try {

@@ -128,7 +128,7 @@ const receiptStatus = {
   unavailable: 'ЮKassa пока не вернула тестовый чек.',
 };
 
-function renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement }) {
+function renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement, estimateOffer }) {
   const scroll = chatScroll.scrollTop;
   const lines = [...order.chat];
   if (confirmed && !hasCurrentAgreement) {
@@ -157,6 +157,28 @@ function renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentA
     item.append(info, text);
     return item;
   }));
+  if (estimateOffer) {
+    const proposal = document.createElement('li');
+    proposal.className = 'estimate-proposal';
+    const heading = document.createElement('strong');
+    heading.textContent = 'Новая смета · версия ' + estimateOffer.version;
+    const items = document.createElement('dl');
+    for (const [label, value] of estimateOffer.items) {
+      const name = document.createElement('dt');
+      const price = document.createElement('dd');
+      name.textContent = label;
+      price.textContent = typeof value === 'number' ? amount.format(value) : value;
+      items.append(name, price);
+    }
+    const total = document.createElement('p');
+    total.className = 'proposal-total';
+    total.textContent = 'Итого ' + amount.format(estimateOffer.total);
+    const status = document.createElement('p');
+    status.className = 'meta';
+    status.textContent = estimateOffer.canApply ? 'Ждёт вашего согласия в чате' : 'Сначала нужна сверка оплаты';
+    proposal.append(heading, items, total, status);
+    get('messages').append(proposal);
+  }
   chatScroll.scrollTop = scroll;
 }
 
@@ -216,7 +238,7 @@ function render(state) {
   renderCapabilities(paymentsEnabled);
   scenarioPicker.value = order.key;
   scenarioPicker.disabled = busy;
-  renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement: last?.reason === 'agreed' });
+  renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement: last?.reason === 'agreed', estimateOffer: state.estimateOffer });
   renderJournal(journal, [...order.chat, ...(order.afterPayment ?? [])]);
   get('order-id').textContent = 'Заказ ' + order.id;
   get('order-title').textContent = order.title;

@@ -27,7 +27,7 @@ export function canChangeEstimate(session) {
 
 export function requestedService(text, history = []) {
   const named = /пиджак|жакет/iu.test(text) ? 'jacket' : /брюк|брюч|штаны|штан/iu.test(text) ? 'trousers' : /юбк/iu.test(text) ? 'skirt' : /плать/iu.test(text) ? 'dress' : null;
-  const otherItem = /пальто|рубашк|блуз/iu.test(text) && !/костюм|двойк|двоек|тройк|троек/iu.test(text);
+  const otherItem = unsupportedGarment(text);
   let productId = !/костюм/iu.test(text) && named ? named : otherItem ? null : suitProduct(text, history);
   if (!productId && !otherItem && !/костюм/iu.test(text)) {
     const previous = history.findLast(line => line.author === 'Мастер');
@@ -42,6 +42,10 @@ export function requestedService(text, history = []) {
       serviceCatalog[previous.productId]?.family === serviceCatalog[productId]?.family) &&
     !(/костюм/iu.test(text) && serviceCatalog[previous.productId]?.family === 'jacket');
   return { productId, quantity: number ? Number(number) : quantities[words] ?? (continuing ? previous.quantity ?? 1 : 1) };
+}
+
+export function unsupportedGarment(text) {
+  return /пальто|рубашк|блуз|плащ|сорочк|жилет|куртк|шорт|комбинезон/iu.test(text) && !/костюм|двойк|двоек|тройк|троек/iu.test(text);
 }
 
 export function isEstimateConsent(text, offer) {
