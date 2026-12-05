@@ -15,6 +15,57 @@ const messageInput = get('client-message');
 const analyzeMessage = get('analyze-message');
 let current;
 let busy = false;
+let paymentCapabilities;
+let capabilitiesLoading = false;
+let capabilitiesError = false;
+
+const actionCapabilities = {
+  confirm: 'createPayment', retry: 'createPayment', check: 'readPayment', receipt: 'receipts',
+  prepare_refund: 'createRefund', show_refund: 'createRefund', check_refund: 'readRefund',
+};
+const capabilityLabels = {
+  createPayment: 'создание платежа', readPayment: 'проверка оплаты', receipts: 'проверка чека',
+  createRefund: 'создание возврата', readRefund: 'проверка возврата',
+};
+
+function canRunAction(name) {
+  const required = actionCapabilities[name];
+  return !required || Boolean(paymentCapabilities?.[required]);
+}
+
+function renderCapabilities(configured) {
+  const notice = get('mcp-capabilities');
+  notice.hidden = !configured;
+  if (!configured) return;
+  if (!paymentCapabilities) {
+    notice.textContent = capabilitiesError ? 'Каталог MCP ЮKassa недоступен. Обновите страницу для повторной проверки.' :
+      'Проверяем доступные операции ЮKassa…';
+    return;
+  }
+  const available = [];
+  const unavailable = [];
+  for (const [capability, label] of Object.entries(capabilityLabels)) {
+    (paymentCapabilities[capability] ? available : unavailable).push(label);
+  }
+  notice.hidden = !unavailable.length;
+  notice.textContent = (available.length ? `Доступно — ${available.join(', ')}. ` : '') +
+    `В каталоге MCP недоступны операции — ${unavailable.join(', ')}.`;
+}
+
+async function loadCapabilities() {
+  capabilitiesLoading = true;
+  capabilitiesError = false;
+  try {
+    const response = await fetch('/api/capabilities');
+    if (!response.ok) throw new Error();
+    ({ capabilities: paymentCapabilities } = await response.json());
+  } catch {
+    capabilitiesError = true;
+  } finally {
+    capabilitiesLoading = false;
+    if (current) render(current);
+  }
+}
 
 const results = {
   condition: 'Согласие с условием',
@@ -90,6 +141,7 @@ function render(state) {
     draft, refundOffer, refund, refundUncertain } = state;
   const paid = payment?.status === 'succeeded';
   get('demo-mode').textContent = paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
+  renderCapabilities(paymentsEnabled);
   for (const button of get('scenario-picker').querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.scenario === order.key));
     button.disabled = busy;
@@ -114,7 +166,7 @@ function render(state) {
   const awaiting = Boolean(payment && !paid && !canceled && !uncertain);
   const retry = canceled && !uncertain;
   const receiptAction = paid && receipt?.status !== 'succeeded';
-  const canPay = awaiting && payment.status === 'pending';
+  const canPay = awaiting && payment.status === 'pending' && canRunAction('check');
 
   const draftAvailable = order.key === 'no-reply' && last?.reason === 'missing_consent' && !confirmed;
   const refundCase = paid && Boolean(order.refundLine);
@@ -149,8 +201,9 @@ function render(state) {
     } else if (refund?.status === 'pending') {
       message.textContent = 'ЮKassa обрабатывает тестовый возврат на ' + amount.format(refund.total) + '.';
     } else if (refundOffer) {
-      message.textContent = 'Клиент отказался от срочности и сохранил заказ. Можно вернуть доплату ' +
-        amount.format(refundOffer.total) + ' после подтверждения.';
+      message.textContent = 'Клиент отказался от срочности и сохранил заказ. Доплата по смете — ' +
+        amount.format(refundOffer.total) + '.';
+      if (paymentCapabilities?.createRefund) message.textContent += ' Для возврата подтвердите предложение.';
     } else if (last?.reason === 'refund_review') {
       message.textContent = last.message;
     }
@@ -184,17 +237,16 @@ function render(state) {
       refundOffer ? 'Посмотреть условия возврата' : 'Разобрать просьбу клиента';
   }
   const blocked = last?.paymentApprovalBlocked && ['confirm', 'retry'].includes(actionName);
-  action.hidden = awaiting || uncertain || refundUncertain || blocked || !actionName ||
-    (!paymentsEnabled && !['analyze', 'draft'].includes(actionName));
+  action.hidden = awaiting || uncertain || refundUncertain || blocked || !actionName || !canRunAction(actionName);
   action.disabled = busy;
   action.dataset.action = actionName;
   action.textContent = busy ? 'Проверяем…' : actionLabel;
-  extra.hidden = !refundCase || !receiptAction || refundUncertain;
+  extra.hidden = !refundCase || !receiptAction || refundUncertain || !canRunAction('receipt');
   extra.disabled = busy;
   extra.textContent = 'Проверить тестовый чек';
   pay.hidden = !canPay;
   if (canPay) pay.href = payment.link;
-  check.hidden = !awaiting;
+  check.hidden = !awaiting || !canRunAction('check');
   check.disabled = busy;
   check.className = canPay ? 'secondary' : 'primary';
   check.textContent = busy ? 'Проверяем…' : 'Проверить оплату';
@@ -220,6 +272,10 @@ async function submit(intent, details = {}) {
       body: JSON.stringify({ action: intent, version: current.order.estimate.version, ...details }),
     });
     const data = await response.json();
+    if (Object.hasOwn(data, 'capabilities')) {
+      paymentCapabilities = data.capabilities;
+      capabilitiesError = !paymentCapabilities;
+    }
     if (data.order) current = data;
     if (!response.ok) throw new Error(data.error);
     return true;
@@ -254,6 +310,7 @@ async function loadScenario(key) {
     }
     current = data;
     messageInput.value = '';
+    if (data.paymentsEnabled && !paymentCapabilities && !capabilitiesLoading) void loadCapabilities();
     get('order-view').hidden = false;
     const url = new URL(location.href);
     url.searchParams.set('case', data.order.key);

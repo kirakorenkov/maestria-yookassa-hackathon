@@ -18,6 +18,15 @@ const script = await readFile(new URL('./public/demo.js', import.meta.url));
 const workspace = await readFile(new URL('./public/workspace.js', import.meta.url));
 const regular = await readFile(new URL('./public/onest-regular.ttf', import.meta.url));
 const semibold = await readFile(new URL('./public/onest-semibold.ttf', import.meta.url));
+const requiredMcpCapability = new Map([
+  ['confirm', ['createPayment', 'В каталоге MCP нет полного набора для создания и проверки оплаты.']],
+  ['retry', ['createPayment', 'В каталоге MCP нет полного набора для создания и проверки оплаты.']],
+  ['check', ['readPayment', 'В каталоге MCP нет инструмента проверки оплаты.']],
+  ['receipt', ['receipts', 'В каталоге MCP нет инструмента проверки чека.']],
+  ['prepare_refund', ['createRefund', 'В каталоге MCP нет полного набора для возврата.']],
+  ['confirm_refund', ['createRefund', 'В каталоге MCP нет полного набора для возврата.']],
+  ['check_refund', ['readRefund', 'В каталоге MCP нет инструмента проверки возврата.']],
+]);
 
 function send(res, status, type, content) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -28,6 +37,8 @@ createServer(async (req, res) => {
   const url = new URL(req.url, origin);
   const path = url.pathname;
   if (req.headers.host !== new URL(origin).host) return send(res, 403, 'text/plain', 'Forbidden');
+  const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
+    JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp) }));
   if (req.method === 'GET') {
     if (path === '/') return send(res, 200, 'text/html; charset=utf-8', page);
     if (path === '/demo.css') return send(res, 200, 'text/css; charset=utf-8', css);
@@ -35,13 +46,18 @@ createServer(async (req, res) => {
     if (path === '/workspace.js') return send(res, 200, 'text/javascript; charset=utf-8', workspace);
     if (path === '/onest-regular.ttf') return send(res, 200, 'font/ttf', regular);
     if (path === '/onest-semibold.ttf') return send(res, 200, 'font/ttf', semibold);
+    if (path === '/api/capabilities') {
+      try {
+        return json(200, { capabilities: mcp ? await mcp.capabilities({ refresh: true }) : null });
+      } catch {
+        return json(502, { error: 'Не удалось получить каталог MCP ЮKassa.' });
+      }
+    }
   }
   if ((path !== '/api/order' || !['GET', 'POST'].includes(req.method)) && !(path === '/api/summary' && req.method === 'GET')) {
     return send(res, 404, 'text/plain', 'Not found');
   }
 
-  const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
-    JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp) }));
   if (req.method === 'POST' &&
       (req.headers.origin !== origin || !req.headers['content-type']?.startsWith('application/json'))) {
     return json(403, { error: 'Действие доступно со страницы демо.' });
@@ -74,7 +90,19 @@ createServer(async (req, res) => {
     if (!mcp && !['analyze', 'analyze_message', 'draft', 'reset'].includes(request.action)) {
       return json(503, { ...snapshot(session), error: 'Для тестовой оплаты запустите демо с токеном ЮKassa.' });
     }
-    return json(200, await runAgent(session, request, decide, mcp?.callTool));
+    const requirement = requiredMcpCapability.get(request.action);
+    let capabilities;
+    if (requirement) {
+      const [capability, error] = requirement;
+      try {
+        capabilities = await mcp.capabilities({ refresh: true });
+      } catch {
+        return json(502, { ...snapshot(session), capabilities: null, error: 'Не удалось получить каталог MCP ЮKassa.' });
+      }
+      if (!capabilities[capability]) return json(503, { ...snapshot(session), capabilities, error });
+    }
+    const state = await runAgent(session, request, decide, mcp?.callTool);
+    return json(200, { ...state, ...(capabilities && { capabilities }) });
   } catch (error) {
     if (session.refundUncertain) {
       return json(502, { ...snapshot(session), error: 'Не удалось сверить возврат. Проверьте историю тестового магазина перед повтором.' });
