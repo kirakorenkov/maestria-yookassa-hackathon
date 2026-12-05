@@ -68,30 +68,56 @@ function priceItem(label, value) {
   return item;
 }
 
+function jacketScene() {
+  const scene = element('div', '', 'atelier-scene');
+  scene.setAttribute('aria-hidden', 'true');
+  const layers = element('div', '', 'atelier-layers');
+  const photo = element('img', '', 'jacket-photo');
+  photo.src = '/atelier-blazer.webp';
+  photo.alt = '';
+  photo.width = 760;
+  photo.height = 760;
+  photo.fetchPriority = 'high';
+  layers.append(element('div', '', 'atelier-frame'), element('div', '', 'atelier-footing'), photo);
+  scene.append(layers);
+
+  const canTilt = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  scene.addEventListener('pointermove', event => {
+    if (!canTilt.matches || event.pointerType !== 'mouse') return;
+    const box = scene.getBoundingClientRect();
+    scene.style.setProperty('--tilt-x', `${(0.5 - (event.clientY - box.top) / box.height) * 13}deg`);
+    scene.style.setProperty('--tilt-y', `${((event.clientX - box.left) / box.width - 0.5) * 17}deg`);
+  });
+  scene.addEventListener('pointerleave', () => {
+    scene.style.removeProperty('--tilt-x');
+    scene.style.removeProperty('--tilt-y');
+  });
+  return scene;
+}
+
 function jacketFeature(scenario) {
   const feature = element('article', '', 'jacket-feature');
   const copy = element('div', '', 'jacket-copy');
   const prices = element('dl', '', 'jacket-prices');
   prices.append(priceItem('Согласовано', scenario.previousTotal), priceItem('Новая цена', scenario.total));
-  const photo = element('img', '', 'jacket-photo');
-  photo.src = '/atelier-jacket.jpg';
-  photo.alt = '';
-  photo.width = 900;
-  photo.height = 675;
-  photo.fetchPriority = 'high';
   copy.append(element('h2', 'Смета на жакет выросла'), prices, element('p', 'Ждём согласия клиента.'),
     orderLink(scenario, 'Открыть заказ на жакет', 'primary'));
-  feature.append(copy, photo);
+  feature.append(copy, jacketScene());
   return feature;
 }
 
 function refundFeature(scenario) {
   const feature = element('article', '', 'refund-feature');
+  const material = element('img', '', 'refund-material');
+  material.src = '/atelier-materials.webp';
+  material.alt = '';
+  material.width = 420;
+  material.height = 384;
   const prices = element('dl', '', 'refund-prices');
   prices.append(priceItem('Оплачено', scenario.total), priceItem('Останется за пошив', scenario.total - scenario.refundTotal));
   feature.append(element('h2', scenario.label), element('p', 'После оплаты', 'refund-phase'),
     element('p', amount.format(scenario.refundTotal), 'refund-amount'), element('p', 'к возврату за срочность', 'refund-note'),
-    prices, orderLink(scenario, 'Открыть сценарий возврата', 'secondary refund-link'));
+    prices, orderLink(scenario, 'Открыть сценарий возврата', 'secondary refund-link'), material);
   return feature;
 }
 

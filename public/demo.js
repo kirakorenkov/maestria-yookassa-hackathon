@@ -25,31 +25,41 @@ let capabilitiesLoading = false;
 let capabilitiesError = false;
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const content = get('content');
-let leavingPage;
+let exitMotion;
 
 document.addEventListener('click', event => {
   const link = event.target.closest('a[href]');
-  if (!link || link.target || link.hasAttribute('download') || leavingPage || reduceMotion.matches ||
+  if (!link || link.target || link.hasAttribute('download') || reduceMotion.matches ||
       event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
       link.origin !== location.origin || link.pathname !== location.pathname || link.hash || link.href === location.href ||
       link.closest('dialog')) return;
   event.preventDefault();
-  leavingPage = content.animate([{ opacity: 1 }, { opacity: .14, transform: 'translateY(-6px)' }],
-    { duration: 115, easing: 'ease-in', fill: 'forwards' });
-  leavingPage.onfinish = () => location.assign(link.href);
+  exitMotion?.cancel();
+  exitMotion = get('content').animate([
+    { opacity: 1, transform: 'none' },
+    { opacity: .3, transform: 'translateY(-8px)' },
+  ], { duration: 135, easing: 'ease-in', fill: 'forwards' });
+  exitMotion.onfinish = () => location.assign(link.href);
 });
 
 window.addEventListener('pageshow', event => {
-  if (event.persisted) {
-    leavingPage?.cancel();
-    leavingPage = undefined;
-  }
+  if (!event.persisted) return;
+  exitMotion?.cancel();
 });
 
-function openPanel(panel, focusInput = false) {
+function openPanel(panel, focusInput = false, trigger) {
   if (panel.open) return;
+  const origin = trigger && !reduceMotion.matches ? trigger.getBoundingClientRect() : null;
   panel.showModal();
+  if (origin) {
+    const box = panel.getBoundingClientRect();
+    const x = Math.min(box.width - origin.width, Math.max(0, origin.left - box.left));
+    const y = Math.min(box.height - origin.height, Math.max(0, origin.top - box.top));
+    panel.animate([
+      { clipPath: `inset(${y}px ${box.width - x - origin.width}px ${box.height - y - origin.height}px ${x}px round 999px)` },
+      { clipPath: 'inset(0px round var(--drawer-corner))' },
+    ], { duration: 360, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  }
   if (panel !== chat || !current) return;
   const evidence = chatScroll.querySelector('.evidence');
   chatScroll.scrollTop = evidence ? chatScroll.scrollTop + evidence.getBoundingClientRect().top - chatScroll.getBoundingClientRect().top - 16 : chatScroll.scrollHeight;
@@ -57,7 +67,7 @@ function openPanel(panel, focusInput = false) {
 }
 
 for (const trigger of document.querySelectorAll('[data-panel]')) {
-  trigger.addEventListener('click', () => openPanel(get(trigger.dataset.panel)));
+  trigger.addEventListener('click', () => openPanel(get(trigger.dataset.panel), false, trigger));
 }
 
 const actionCapabilities = {

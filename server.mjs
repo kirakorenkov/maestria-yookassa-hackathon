@@ -19,7 +19,9 @@ const page = await readFile(new URL('./public/index.html', import.meta.url));
 const css = await readFile(new URL('./public/demo.css', import.meta.url));
 const script = await readFile(new URL('./public/demo.js', import.meta.url));
 const workspace = await readFile(new URL('./public/workspace.js', import.meta.url));
-const jacket = await readFile(new URL('./public/atelier-jacket.jpg', import.meta.url));
+const atelierImages = new Map(await Promise.all(['atelier-blazer.webp', 'atelier-materials.webp'].map(async name => [
+  '/' + name, await readFile(new URL('./public/' + name, import.meta.url)),
+])));
 const fontNames = ['fonts.css', 'manrope-latin.woff2', 'manrope-cyrillic.woff2',
   'cormorant-normal-latin.woff2', 'cormorant-normal-cyrillic.woff2'];
 const fonts = new Map(await Promise.all(fontNames.map(async name => [
@@ -51,7 +53,7 @@ createServer(async (req, res) => {
     if (path === '/demo.css') return send(res, 200, 'text/css; charset=utf-8', css);
     if (path === '/demo.js') return send(res, 200, 'text/javascript; charset=utf-8', script);
     if (path === '/workspace.js') return send(res, 200, 'text/javascript; charset=utf-8', workspace);
-    if (path === '/atelier-jacket.jpg') return send(res, 200, 'image/jpeg', jacket);
+    if (atelierImages.has(path)) return send(res, 200, 'image/webp', atelierImages.get(path));
     if (fonts.has(path)) {
       const type = path.endsWith('.css') ? 'text/css; charset=utf-8' : 'font/woff2';
       return send(res, 200, type, fonts.get(path));
