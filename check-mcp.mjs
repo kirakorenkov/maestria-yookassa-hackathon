@@ -6,8 +6,9 @@ if (!token) {
   process.exitCode = 1;
 } else {
   try {
-    await createMcpClient(token).checkConnection();
-    console.log('MCP ЮKassa подключён. Чтение платежей прошло успешно.');
+    const result = await createMcpClient(token).checkConnection();
+    console.log(result.paymentListChecked ? 'MCP ЮKassa подключён. Чтение списка платежей прошло успешно.' :
+      'Каталог MCP прочитан. Создание и проверка отдельного платежа доступны. Инструмента чтения списка нет.');
   } catch (error) {
     const reason = error instanceof TypeError ?
       'Проверьте доступ к конкурсному серверу.' : error.message;
