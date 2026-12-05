@@ -3,12 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createMcpClient } from './mcp.mjs';
 import { createModelClient, newSession, runAgent, snapshot } from './agent.mjs';
+import { scenarios } from './scenarios.mjs';
 
 const port = Number(process.env.PORT ?? 8787);
 const origin = 'http://127.0.0.1:' + port;
 const token = process.env.YOOKASSA_MCP_TOKEN;
-if (!token) throw new Error('Задайте YOOKASSA_MCP_TOKEN для конкурсного магазина.');
-const { callTool } = createMcpClient(token);
+const mcp = token ? createMcpClient(token) : null;
 const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-4b');
 const sessions = new Map();
 const page = await readFile(new URL('./public/index.html', import.meta.url));
@@ -23,7 +23,8 @@ function send(res, status, type, content) {
 }
 
 createServer(async (req, res) => {
-  const path = req.url;
+  const url = new URL(req.url, origin);
+  const path = url.pathname;
   if (req.headers.host !== new URL(origin).host) return send(res, 403, 'text/plain', 'Forbidden');
   if (req.method === 'GET') {
     if (path === '/') return send(res, 200, 'text/html; charset=utf-8', page);
@@ -36,19 +37,26 @@ createServer(async (req, res) => {
     return send(res, 404, 'text/plain', 'Not found');
   }
 
-  const json = (status, data) => send(res, status, 'application/json; charset=utf-8', JSON.stringify(data));
+  const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
+    JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp) }));
   if (req.method === 'POST' &&
       (req.headers.origin !== origin || !req.headers['content-type']?.startsWith('application/json'))) {
     return json(403, { error: 'Действие доступно со страницы демо.' });
   }
 
+  const key = url.searchParams.get('case') ?? scenarios[0].key;
+  const order = scenarios.find(item => item.key === key);
+  if (!order) return json(404, { error: 'Сценарий не найден.' });
+
   let sid = req.headers.cookie?.match(/(?:^|;\s*)maestria_demo=([a-f0-9-]+)(?=;|$)/)?.[1];
   if (!sessions.has(sid)) {
     sid = randomUUID();
-    sessions.set(sid, newSession());
+    sessions.set(sid, new Map());
     res.setHeader('Set-Cookie', 'maestria_demo=' + sid + '; Path=/; HttpOnly; SameSite=Strict');
   }
-  const session = sessions.get(sid);
+  const group = sessions.get(sid);
+  if (!group.has(key)) group.set(key, newSession(order));
+  const session = group.get(key);
   if (req.method === 'GET') return json(200, snapshot(session));
 
   try {
@@ -58,7 +66,10 @@ createServer(async (req, res) => {
       if (body.length > 1024) return json(413, { error: 'Запрос слишком большой.' });
     }
     const request = JSON.parse(body);
-    return json(200, await runAgent(session, request, decide, callTool));
+    if (!mcp && !['analyze', 'reset'].includes(request.action)) {
+      return json(503, { ...snapshot(session), error: 'Для тестовой оплаты запустите демо с токеном ЮKassa.' });
+    }
+    return json(200, await runAgent(session, request, decide, mcp?.callTool));
   } catch (error) {
     if (session.uncertain) {
       return json(502, { ...snapshot(session), error: 'Не удалось сверить создание платежа. Проверьте историю тестового магазина.' });
