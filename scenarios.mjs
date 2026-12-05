@@ -21,6 +21,7 @@ export const scenarios = [
   {
     key: 'old-estimate', label: 'Старая смета', phase: phases[0], id: 'М-057', title: 'Пошив жакета',
     description: 'Клиент сказал «да» на 12 000 ₽. Итог вырос до 15 000 ₽. Агент остановит оплату до нового согласия.',
+    previousEstimate: { total: 12000, evidenceId: 2 },
     estimate: {
       version: 3, total: 15000,
       items: [['Пошив жакета', 12000], ['Подкладка', 3000]],
@@ -80,4 +81,4 @@ export const scenarios = [
 }));
 
 export const order = scenarios[0];
-export const scenarioList = scenarios.map(({ key, label, phase, description }) => ({ key, label, phase, description }));
+export const scenarioList = scenarios.map(({ key, label, phase, id, title, description }) => ({ key, label, phase, id, title, description }));

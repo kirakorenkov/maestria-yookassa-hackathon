@@ -10,6 +10,23 @@ const paymentLabels = {
 const refundLabels = { pending: 'Возврат обрабатывается', succeeded: 'Часть суммы возвращена',
   canceled: 'Возврат отменён', uncertain: 'Требуется сверка возврата' };
 
+export function orderFacts({ order, payment, refund, refundOffer, refundUncertain, operationConflict, confirmed, last }) {
+  const amounts = [];
+  const previous = !confirmed && !payment && (!last || last.reason === 'old_estimate') ? order.previousEstimate : null;
+  const surcharge = order.estimate.items.find(([label]) => label === order.refundLine)?.[1];
+  if (!operationConflict && payment?.status === 'succeeded' && typeof surcharge === 'number') {
+    const paid = order.estimate.total;
+    const returned = refund?.status === 'succeeded';
+    const adjustment = refund?.total ?? refundOffer?.total ?? surcharge;
+    const canceled = refund?.status === 'canceled';
+    amounts.push(['Оплачено', paid], [returned ? 'Возвращено' : canceled ? 'Возврат отменён' : refundUncertain ? 'На сверке' : 'К возврату', adjustment],
+      [returned || canceled ? 'Оплачено за пошив' : 'Останется за пошив', canceled ? paid : paid - adjustment]);
+  } else if (previous && !operationConflict) {
+    amounts.push(['Клиент подтвердил', previous.total], ['Текущая смета', order.estimate.total]);
+  }
+  return { evidenceId: refundOffer?.evidenceId ?? last?.evidenceId ?? previous?.evidenceId, amounts };
+}
+
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
@@ -17,26 +34,42 @@ function element(tag, text, className) {
   return node;
 }
 
-function cardLink(title, description, href) {
-  const link = element('a', '', 'journey-card');
-  link.href = href;
-  link.append(element('h3', title), element('p', description));
+const cases = {
+  'old-estimate': ['Смета выросла на 3\u00a0000\u00a0₽', 'Ждём согласия на новую цену.'],
+  'paid-receipt': ['Оплата и чек', 'Сверяем платёж на 2 500 ₽.'],
+  'partial-refund': ['Частичный возврат', '1 500 ₽ за срочность к возврату.'],
+  condition: ['Условное согласие', 'Нужно уточнить условие клиента.'],
+  'no-reply': ['Клиент молчит', 'Готовим напоминание.'],
+  declined: ['Оплата не прошла', 'Проверяем прежнюю ссылку.'],
+};
+
+function cardLink(scenario, featured) {
+  const [title, description] = cases[scenario.key] ?? [scenario.label, scenario.description];
+  const link = element('a', '', featured ? 'journey-card featured' : 'journey-card compact');
+  link.href = '/?case=' + encodeURIComponent(scenario.key);
+  const context = featured ? `${scenario.id} · ${scenario.title}` : scenario.phase;
+  link.append(element('span', context, 'case-context'), element('h3', title), element('p', description));
+  const arrow = element('span', '↗', 'case-arrow');
+  arrow.setAttribute('aria-hidden', 'true');
+  link.append(arrow);
   return link;
 }
 
 export function renderMap(state) {
-  const phases = state.phases.map(phase => {
+  const featuredKeys = new Set(['old-estimate', 'paid-receipt', 'partial-refund']);
+  const phases = state.phases.map((phase, index) => {
     const section = element('section', '', 'journey-phase');
-    section.append(element('h2', phase));
-    for (const scenario of state.scenarios.filter(item => item.phase === phase)) {
-      section.append(cardLink(scenario.label, scenario.description, '/?case=' + scenario.key));
-    }
-    if (phase === state.phases.at(-1)) {
-      section.append(cardLink('Сводка заказов', 'Проверенные оплаты, возвраты и итог по текущему запуску демо.', '/?view=summary'));
-    }
+    const title = element('h2', phase);
+    title.id = 'phase-' + index;
+    section.setAttribute('aria-labelledby', title.id);
+    const entries = state.scenarios.filter(item => item.phase === phase);
+    const featured = entries.find(item => featuredKeys.has(item.key)) ?? entries[0];
+    section.append(title);
+    if (featured) section.append(cardLink(featured, true));
     return section;
   });
   get('journey').replaceChildren(...phases);
+  get('other-scenarios').replaceChildren(...state.scenarios.filter(item => !featuredKeys.has(item.key)).map(item => cardLink(item, false)));
   get('map-view').hidden = false;
 }
 

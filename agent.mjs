@@ -136,9 +136,10 @@ async function trackCreation(session, kind, perform, store, details = {}) {
   return result;
 }
 
-function log(session, tool, result, started) {
+function log(session, tool, result, started, evidenceId) {
   // История показывает фактические ответы без токена и реквизитов покупателя.
-  session.journal = [...session.journal, { tool, result, ms: Math.round(performance.now() - started) }].slice(-12);
+  session.journal = [...session.journal, { tool, result, ms: Math.round(performance.now() - started),
+    ...(evidenceId && { evidenceId }) }].slice(-12);
 }
 
 function canRestart(session) {
@@ -200,7 +201,7 @@ async function analyzeAgreement(session, lines, decide, latest) {
   const paymentApprovalBlocked = fromNewMessage && reason !== 'agreed';
   const message = paymentApprovalBlocked ? 'Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.' : reasonText[reason];
   session.last = { reason, message, evidenceId: evidence?.id ?? latestId, paymentApprovalBlocked };
-  log(session, 'Qwen', reason, started);
+  log(session, 'Qwen', reason, started, evidence?.id);
 }
 
 function isExplicitRushRefund(text) {
@@ -242,7 +243,7 @@ async function analyzeRefund(session, lines, decide, latest) {
       message: `Доплата за срочность по смете — ${surcharge}. Для предложения возврата нужна явная просьба клиента.`,
     };
   }
-  log(session, 'Qwen', reason, started);
+  log(session, 'Qwen', reason, started, supported ? evidence.id : undefined);
 }
 
 function newClientLine(session, value) {

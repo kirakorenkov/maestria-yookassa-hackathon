@@ -1,4 +1,4 @@
-import { amount, renderMap, renderSummary } from './workspace.js';
+import { amount, orderFacts, renderMap, renderSummary } from './workspace.js';
 
 const get = id => document.getElementById(id);
 const action = get('action');
@@ -10,6 +10,10 @@ const error = get('error');
 const reset = get('reset');
 const extra = get('extra');
 const refundDialog = get('refund-dialog');
+const scenarioPicker = get('scenario-picker');
+const chat = get('chat-panel');
+const chatScroll = get('chat-scroll');
+const chatError = get('chat-error');
 const messageForm = get('message-form');
 const messageInput = get('client-message');
 const analyzeMessage = get('analyze-message');
@@ -18,6 +22,36 @@ let busy = false;
 let paymentCapabilities;
 let capabilitiesLoading = false;
 let capabilitiesError = false;
+
+const themePreference = matchMedia('(prefers-color-scheme: dark)');
+const themeButton = get('theme-button');
+let chosenTheme;
+try { chosenTheme = localStorage.getItem('maestria-theme'); } catch { /* Storage is optional. */ }
+function renderTheme() {
+  const dark = chosenTheme ? chosenTheme === 'dark' : themePreference.matches;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  themeButton.setAttribute('aria-pressed', String(dark));
+}
+themeButton.addEventListener('click', () => {
+  chosenTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('maestria-theme', chosenTheme); } catch { /* The theme still works for this page. */ }
+  renderTheme();
+});
+themePreference.addEventListener('change', renderTheme);
+renderTheme();
+
+function openPanel(panel, focusInput = false) {
+  if (panel.open) return;
+  panel.showModal();
+  if (panel !== chat) return;
+  const evidence = chatScroll.querySelector('.evidence');
+  chatScroll.scrollTop = evidence ? evidence.getBoundingClientRect().top - chatScroll.getBoundingClientRect().top - 16 : chatScroll.scrollHeight;
+  if (focusInput) messageInput.focus();
+}
+
+for (const trigger of document.querySelectorAll('[data-panel]')) {
+  trigger.addEventListener('click', () => openPanel(get(trigger.dataset.panel)));
+}
 
 const actionCapabilities = {
   confirm: 'createPayment', retry: 'createPayment', check: 'readPayment', receipt: 'receipts',
@@ -89,9 +123,10 @@ const receiptStatus = {
   unavailable: 'ЮKassa пока не вернула тестовый чек.',
 };
 
-function renderMessages(order, last, confirmed, paid, refundOffer) {
+function renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement }) {
+  const scroll = chatScroll.scrollTop;
   const lines = [...order.chat];
-  if (confirmed) {
+  if (confirmed && !hasCurrentAgreement) {
     lines.push({ author: 'Клиент', time: '', text: 'Подтверждаю смету на ' + amount.format(order.estimate.total) + '.' });
   }
   if (paid && order.afterPayment) lines.push(...order.afterPayment);
@@ -103,11 +138,11 @@ function renderMessages(order, last, confirmed, paid, refundOffer) {
     const text = document.createElement('p');
     info.className = 'message-info';
     item.className = 'message' + (line.author === 'Клиент' ? ' client' : '');
-    if (line.id && line.id === (refundOffer?.evidenceId ?? last?.evidenceId)) {
+    if (line.id && line.id === evidenceId) {
       item.classList.add('evidence');
       const marker = document.createElement('span');
       marker.className = 'evidence-label';
-      marker.textContent = 'Реплика для проверки';
+      marker.textContent = stale ? 'Прежняя цена' : 'Реплика для проверки';
       info.append(marker);
     }
     author.textContent = line.author;
@@ -117,20 +152,45 @@ function renderMessages(order, last, confirmed, paid, refundOffer) {
     item.append(info, text);
     return item;
   }));
+  chatScroll.scrollTop = scroll;
 }
 
-function renderJournal(events) {
+const eventLabels = {
+  create_payment: 'Создал платёж', get_payment: 'Сверил оплату', get_receipts: 'Проверил чек',
+  get_refunds: 'Сверил историю возвратов', create_refund: 'Отправил возврат', get_refund: 'Сверил возврат',
+};
+
+function renderJournal(events, lines) {
+  const journal = get('journal');
+  const expanded = new Set([...journal.querySelectorAll('details[open]')].map(row => row.dataset.event));
   get('empty-log').hidden = events.length > 0;
-  get('journal').replaceChildren(...events.map(event => {
+  get('agent-dot').hidden = events.length === 0;
+  journal.replaceChildren(...events.map((event, index) => {
     const row = document.createElement('li');
-    const name = document.createElement('strong');
-    const result = document.createElement('span');
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    const body = document.createElement('div');
+    const name = document.createElement('code');
+    const result = document.createElement('p');
+    const evidence = event.evidenceId && lines.find(line => line.id === event.evidenceId);
+    details.dataset.event = `${index}-${event.tool}-${event.result}`;
+    details.open = expanded.has(details.dataset.event);
+    summary.textContent = eventLabels[event.tool] ?? (event.tool === 'Qwen' ?
+      event.result === 'refund_rush' ? 'Нашёл просьбу о возврате' : evidence ? 'Нашёл реплику клиента' : 'Разобрал переписку' : event.tool);
     name.textContent = event.tool;
     const label = event.tool === 'get_receipts' && event.result === 'pending' ? 'Чек обрабатывается' :
       event.tool === 'Qwen' && event.result === 'refund_review' ? 'Возврат не предложен' : results[event.result] ?? event.result;
-    result.textContent = label + ' · ' +
-      (event.ms / 1000).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' с';
-    row.append(name, result);
+    result.append(name, ' · ' + label + ' · ' +
+      (event.ms / 1000).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' с');
+    body.className = 'event-detail';
+    if (evidence) {
+      const quote = document.createElement('p');
+      quote.textContent = `«${evidence.text}»`;
+      body.append(quote);
+    }
+    body.append(result);
+    details.append(summary, body);
+    row.append(details);
     return row;
   }));
 }
@@ -140,16 +200,17 @@ function render(state) {
   const { order, confirmed, payment, uncertain, last, receipt, journal, canRestart, paymentsEnabled,
     draft, refundOffer, refund, refundUncertain, canCheckPayment, canCheckRefund, operationConflict, operationEstimate } = state;
   const paid = payment?.status === 'succeeded';
+  const { evidenceId, amounts } = orderFacts(state);
+  const stale = amounts.length === 2;
   get('demo-mode').textContent = paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
   renderCapabilities(paymentsEnabled);
-  for (const button of get('scenario-picker').querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', String(button.dataset.scenario === order.key));
-    button.disabled = busy;
-  }
-  renderMessages(order, last, confirmed, paid, refundOffer);
-  renderJournal(journal);
+  scenarioPicker.value = order.key;
+  scenarioPicker.disabled = busy;
+  renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement: last?.reason === 'agreed' });
+  renderJournal(journal, [...order.chat, ...(order.afterPayment ?? [])]);
   get('order-id').textContent = 'Заказ ' + order.id;
   get('order-title').textContent = order.title;
+  document.title = order.title + ' · Maestria';
   get('estimate-version').textContent = 'Версия ' + order.estimate.version;
   get('estimate-total').textContent = amount.format(order.estimate.total);
   get('estimate').replaceChildren(...order.estimate.items.map(([label, value]) => {
@@ -158,7 +219,19 @@ function render(state) {
     const description = document.createElement('dd');
     term.textContent = label;
     description.textContent = typeof value === 'number' ? amount.format(value) : value;
+    row.classList.toggle('is-adjustment', paid && label === order.refundLine);
     row.append(term, description);
+    return row;
+  }));
+  const decisionAmounts = get('decision-amounts');
+  decisionAmounts.hidden = amounts.length === 0;
+  decisionAmounts.replaceChildren(...amounts.map(([label, total]) => {
+    const row = document.createElement('div');
+    const caption = document.createElement('dt');
+    const sum = document.createElement('dd');
+    caption.textContent = label;
+    sum.textContent = amount.format(total);
+    row.append(caption, sum);
     return row;
   }));
 
@@ -179,12 +252,23 @@ function render(state) {
   analyzeMessage.disabled = busy || !messageInput.value.trim();
   analyzeMessage.textContent = busy ? 'Проверяем…' : 'Разобрать реплику';
 
-  stage.textContent = operationConflict || uncertain || refundUncertain ? 'Нужна сверка' :
-    refundPaid ? 'Часть суммы возвращена' : refund?.status === 'pending' ? 'Возврат в обработке' :
-    paid ? 'Оплачено' : canceled ? 'Платёж отменён' :
+  const total = amount.format(order.estimate.total);
+  const nextStage = operationConflict || uncertain || refundUncertain ? 'Нужна сверка' :
+    refundPaid ? 'Возвращено ' + amount.format(refund.total) : refund?.status === 'pending' ? 'Возврат в обработке' :
+    refundOffer && !refund ? 'К возврату ' + amount.format(refundOffer.total) :
+    paid ? 'Оплачено ' + total : canceled ? 'Платёж отменён' :
     awaiting ? 'Ожидает оплаты' : draftAvailable ? 'Ждём ответ клиента' :
-    last ? 'Подтверждение сметы' : 'Согласование сметы';
-  stage.dataset.state = needsReview ? 'review' : paid ? 'paid' : last && !awaiting ? 'review' : '';
+    stale ? 'Ждём подтверждения ' + total : last?.reason === 'agreed' ? 'Цена подтверждена' :
+    last ? 'Подтверждение сметы' : 'Проверьте смету';
+  if (stage.textContent !== nextStage) {
+    stage.textContent = nextStage;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      stage.getAnimations().forEach(animation => animation.cancel());
+      stage.animate([{ opacity: .52, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 230, easing: 'cubic-bezier(.2, .75, .25, 1)' });
+    }
+  }
+  get('decision').dataset.state = needsReview ? 'review' : paid ? 'paid' : '';
   message.textContent = operationConflict ? 'В журнале есть операция по версии ' + operationEstimate.version + ' на ' +
     amount.format(operationEstimate.total) + '. Сверьте её перед новой оплатой.' :
     refundUncertain ? (reconcileRefund ? 'Сохранён ID возврата. Проверьте его статус.' :
@@ -198,7 +282,7 @@ function render(state) {
       ? 'ЮKassa ещё ждёт оплату. Если карта не прошла, попробуйте другую по той же ссылке.'
       : 'После оплаты на странице ЮKassa вернитесь сюда и проверьте статус.') :
     draftAvailable ? 'Клиент ещё не подтвердил цену. Можно подготовить черновик напоминания.' :
-    last?.message ?? 'Помощник проверит, к какой смете относится ответ клиента.';
+    stale || last?.reason === 'agreed' ? '' : last?.message ?? '';
 
   if (refundCase && !needsReview) {
     if (refundPaid) {
@@ -207,23 +291,27 @@ function render(state) {
     } else if (refund?.status === 'pending') {
       message.textContent = 'ЮKassa обрабатывает тестовый возврат на ' + amount.format(refund.total) + '.';
     } else if (refundOffer) {
-      message.textContent = 'Клиент отказался от срочности и сохранил заказ. Доплата по смете — ' +
-        amount.format(refundOffer.total) + '.';
-      if (paymentCapabilities?.createRefund) message.textContent += ' Для возврата подтвердите предложение.';
+      message.textContent = 'Клиент отменил срочность.';
     } else if (last?.reason === 'refund_review') {
       message.textContent = last.message;
     }
   }
   if (refund?.status === 'canceled') message.textContent += ' ЮKassa сообщила об отмене возврата.';
-  if (last && !paymentsEnabled) {
-    message.textContent += ' Для тестовой оплаты запустите демо с токеном ЮKassa.';
+  if (last && !paymentsEnabled && !stale) {
+    message.textContent = [message.textContent, 'Тестовый магазин не подключён.'].filter(Boolean).join(' ');
   }
+  message.hidden = !message.textContent || !error.hidden;
 
   get('draft').hidden = !draft;
   get('draft').textContent = draft ? 'Черновик для мастера: ' + draft : '';
 
   let actionName = last || confirmed ? 'confirm' : 'analyze';
-  let actionLabel = last || confirmed ? 'Подтвердить смету' : 'Проверить договорённость';
+  let actionLabel = last || confirmed ? 'Подтвердить смету' : 'Проверить переписку';
+  if (last?.reason === 'agreed') actionLabel = 'Создать ссылку на ' + total;
+  if (stale && last) {
+    actionName = 'get_consent';
+    actionLabel = 'Добавить согласие клиента';
+  }
   if (draftAvailable) {
     actionName = draft ? 'confirm' : 'draft';
     actionLabel = draft ? 'Подтвердить от лица клиента' : 'Подготовить напоминание';
@@ -247,6 +335,7 @@ function render(state) {
   action.hidden = awaiting || uncertain || (refundUncertain && !reconcileRefund) || blocked || !actionName || !canRunAction(actionName);
   action.disabled = busy;
   action.dataset.action = actionName;
+  action.dataset.busy = String(busy);
   action.textContent = busy ? 'Проверяем…' : actionLabel;
   extra.hidden = !refundCase || !receiptAction || refundUncertain || !canRunAction('receipt');
   extra.disabled = busy;
@@ -255,6 +344,7 @@ function render(state) {
   if (canPay) pay.href = payment.link;
   check.hidden = (!awaiting && !reconcilePayment) || !canRunAction('check');
   check.disabled = busy;
+  check.dataset.busy = String(busy && action.hidden);
   check.className = canPay ? 'secondary' : 'primary';
   check.textContent = busy ? 'Проверяем…' : 'Проверить оплату';
   reset.hidden = !journal.length || !canRestart;
@@ -272,6 +362,7 @@ async function submit(intent, details = {}) {
   if (busy) return;
   busy = true;
   error.hidden = true;
+  chatError.hidden = true;
   render(current);
   try {
     const response = await fetch(apiPath(current.order.key), {
@@ -290,6 +381,10 @@ async function submit(intent, details = {}) {
   } catch (problem) {
     error.textContent = problem.message || 'Не удалось получить ответ. Попробуйте ещё раз.';
     error.hidden = false;
+    if (intent === 'analyze_message') {
+      chatError.textContent = error.textContent;
+      chatError.hidden = false;
+    }
     return false;
   } finally {
     busy = false;
@@ -306,16 +401,7 @@ async function loadScenario(key) {
     const response = await fetch(apiPath(key));
     if (!response.ok) throw new Error();
     const data = await response.json();
-    if (!current) {
-      get('scenario-picker').replaceChildren(...data.scenarios.map(scenario => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.scenario = scenario.key;
-        button.textContent = scenario.label;
-        button.addEventListener('click', () => loadScenario(scenario.key));
-        return button;
-      }));
-    }
+    if (!current) scenarioPicker.replaceChildren(...data.scenarios.map(scenario => new Option(scenario.label, scenario.key)));
     current = data;
     messageInput.value = '';
     if (data.paymentsEnabled && !paymentCapabilities && !capabilitiesLoading) void loadCapabilities();
@@ -333,6 +419,10 @@ async function loadScenario(key) {
 }
 
 action.addEventListener('click', () => {
+  if (action.dataset.action === 'get_consent') {
+    openPanel(chat, true);
+    return;
+  }
   if (action.dataset.action === 'show_refund') {
     const { refundOffer, order } = current;
     get('refund-description').textContent = 'Вернуть ' + amount.format(refundOffer.total) +
@@ -344,6 +434,7 @@ action.addEventListener('click', () => {
   }
   void submit(action.dataset.action);
 });
+scenarioPicker.addEventListener('change', () => void loadScenario(scenarioPicker.value));
 get('confirm-refund').addEventListener('click', () => {
   refundDialog.close();
   void submit('confirm_refund', { confirmationId: refundDialog.dataset.confirmationId });
@@ -367,6 +458,8 @@ check.addEventListener('click', () => submit('check'));
 reset.addEventListener('click', () => submit('reset'));
 
 const params = new URLSearchParams(location.search);
+const summary = params.get('view') === 'summary';
+get(summary ? 'summary-link' : 'map-link').setAttribute('aria-current', 'page');
 if (params.has('case')) {
   await loadScenario(params.get('case'));
   if (!current) {
@@ -375,12 +468,14 @@ if (params.has('case')) {
   }
 } else {
   try {
-    const summary = params.get('view') === 'summary';
     const response = await fetch(summary ? '/api/summary' : '/api/order');
     if (!response.ok) throw new Error();
     const data = await response.json();
     get('demo-mode').textContent = data.paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
-    if (summary) renderSummary(data);
+    if (summary) {
+      document.title = 'Сводка заказов · Maestria';
+      renderSummary(data);
+    }
     else renderMap(data);
   } catch {
     get('page-error').textContent = 'Не удалось открыть демо. Обновите страницу.';

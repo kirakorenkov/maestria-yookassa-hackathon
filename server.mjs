@@ -19,8 +19,11 @@ const page = await readFile(new URL('./public/index.html', import.meta.url));
 const css = await readFile(new URL('./public/demo.css', import.meta.url));
 const script = await readFile(new URL('./public/demo.js', import.meta.url));
 const workspace = await readFile(new URL('./public/workspace.js', import.meta.url));
-const regular = await readFile(new URL('./public/onest-regular.ttf', import.meta.url));
-const semibold = await readFile(new URL('./public/onest-semibold.ttf', import.meta.url));
+const fontNames = ['fonts.css', 'manrope-latin.woff2', 'manrope-cyrillic.woff2',
+  'cormorant-normal-latin.woff2', 'cormorant-normal-cyrillic.woff2'];
+const fonts = new Map(await Promise.all(fontNames.map(async name => [
+  '/fonts/' + name, await readFile(new URL('./public/fonts/' + name, import.meta.url)),
+])));
 const requiredMcpCapability = new Map([
   ['confirm', ['createPayment', 'В каталоге MCP нет полного набора для создания и проверки оплаты.']],
   ['retry', ['createPayment', 'В каталоге MCP нет полного набора для создания и проверки оплаты.']],
@@ -47,8 +50,10 @@ createServer(async (req, res) => {
     if (path === '/demo.css') return send(res, 200, 'text/css; charset=utf-8', css);
     if (path === '/demo.js') return send(res, 200, 'text/javascript; charset=utf-8', script);
     if (path === '/workspace.js') return send(res, 200, 'text/javascript; charset=utf-8', workspace);
-    if (path === '/onest-regular.ttf') return send(res, 200, 'font/ttf', regular);
-    if (path === '/onest-semibold.ttf') return send(res, 200, 'font/ttf', semibold);
+    if (fonts.has(path)) {
+      const type = path.endsWith('.css') ? 'text/css; charset=utf-8' : 'font/woff2';
+      return send(res, 200, type, fonts.get(path));
+    }
     if (path === '/api/capabilities') {
       try {
         return json(200, { capabilities: mcp ? await mcp.capabilities({ refresh: true }) : null });
