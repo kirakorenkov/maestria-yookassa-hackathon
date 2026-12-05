@@ -4,69 +4,105 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Maestria · От переписки до оплаты</title>
+  <title>Maestria · Карта заказа</title>
   <link rel="stylesheet" href="/demo.css">
   <script type="module" src="/demo.js"></script>
 </head>
 <body>
   <header class="top">
     <div class="top-inner">
-      <span class="wordmark">Maestria</span>
+      <a class="wordmark" href="/">Maestria</a>
       <span class="mode" id="demo-mode">Конкурсное демо</span>
     </div>
   </header>
   <main>
-    <div class="demo-header">
-      <div>
-        <h1>От переписки до оплаты</h1>
-        <p>Проверьте договорённость, подтвердите смету и оплатите заказ.</p>
+    <p id="page-error" class="error" role="alert" hidden></p>
+    <section id="map-view" class="screen" hidden>
+      <div class="demo-header">
+        <div>
+          <h1>Карта заказа</h1>
+          <p>Выберите, что произошло с заказом, и пройдите сценарий.</p>
+        </div>
+        <a class="secondary reset" href="/?view=summary">Сводка заказов</a>
       </div>
-      <button type="button" class="secondary reset" id="reset" hidden>Начать заново</button>
-    </div>
-    <nav id="scenario-picker" class="scenarios" aria-label="Демонстрационные сценарии"></nav>
-    <div class="order-title">
-      <div>
-        <p class="meta" id="order-id"></p>
-        <h2 id="order-title">Заказ</h2>
+      <div class="journey" id="journey"></div>
+    </section>
+    <section id="summary-view" class="screen" hidden>
+      <a class="return-link" href="/">← К карте заказа</a>
+      <div class="demo-header">
+        <div>
+          <h1>Сводка заказов</h1>
+          <p>По последним проверкам ЮKassa в текущем запуске демо.</p>
+        </div>
       </div>
-      <p class="stage" id="stage">Согласование сметы</p>
-    </div>
-    <div class="columns">
-      <section class="conversation" aria-labelledby="conversation-title">
-        <h3 id="conversation-title">Переписка</h3>
-        <ol class="messages" id="messages"></ol>
-      </section>
-      <aside class="details" aria-label="Смета и оплата">
-        <section class="card">
-          <div class="estimate-heading">
-            <h3>Смета</h3>
-            <p class="meta" id="estimate-version"></p>
-          </div>
-          <dl class="estimate" id="estimate"></dl>
-          <div class="total"><span>Итого</span><strong id="estimate-total"></strong></div>
+      <dl class="summary-metrics" id="summary-metrics"></dl>
+      <p class="meta summary-empty" id="summary-empty">Заказов в сводке пока нет. Откройте сценарий на карте и начните проверку.</p>
+      <ul class="summary-orders" id="summary-orders"></ul>
+    </section>
+    <section id="order-view" class="screen" hidden>
+      <a class="return-link" href="/">← К карте заказа</a>
+      <div class="demo-header">
+        <div>
+          <h1>От переписки до оплаты</h1>
+          <p>Проверьте договорённость, подтвердите смету и оплатите заказ.</p>
+        </div>
+        <button type="button" class="secondary reset" id="reset" hidden>Начать заново</button>
+      </div>
+      <nav id="scenario-picker" class="scenarios" aria-label="Демонстрационные сценарии"></nav>
+      <div class="order-title">
+        <div>
+          <p class="meta" id="order-id"></p>
+          <h2 id="order-title">Заказ</h2>
+        </div>
+        <p class="stage" id="stage">Согласование сметы</p>
+      </div>
+      <div class="columns">
+        <section class="conversation" aria-labelledby="conversation-title">
+          <h3 id="conversation-title">Переписка</h3>
+          <ol class="messages" id="messages"></ol>
         </section>
-        <section class="card assistant">
-          <h3>Помощник по заказу</h3>
-          <p id="assistant-message" role="status">Помощник проверит, к какой смете относится ответ клиента.</p>
-          <p id="error" class="error" role="alert" hidden></p>
-          <div class="controls">
-            <button type="button" class="primary" id="action" disabled>Проверить договорённость</button>
-            <a class="primary" id="pay" target="_blank" rel="noopener noreferrer" hidden>Открыть тестовую оплату</a>
-            <button type="button" class="secondary" id="check" hidden>Проверить оплату</button>
-          </div>
-          <div class="test-cards" id="test-cards" hidden>
-            <p><a href="https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing#test-bank-card" target="_blank" rel="noopener noreferrer">Тестовые карты ЮKassa</a></p>
-            <p>Оплата — 5555 5555 5555 4444</p>
-            <p id="decline-card" hidden>Отказ — 5555 5555 5555 4600</p>
-          </div>
-        </section>
-        <section class="card history" aria-labelledby="history-title">
-          <h3 id="history-title">Ход проверки</h3>
-          <p class="meta" id="empty-log">Здесь появятся вывод помощника и ответы ЮKassa.</p>
-          <ol id="journal"></ol>
-        </section>
-      </aside>
-    </div>
+        <aside class="details" aria-label="Смета и оплата">
+          <section class="card">
+            <div class="estimate-heading">
+              <h3>Смета</h3>
+              <p class="meta" id="estimate-version"></p>
+            </div>
+            <dl class="estimate" id="estimate"></dl>
+            <div class="total"><span>Итого</span><strong id="estimate-total"></strong></div>
+          </section>
+          <section class="card assistant">
+            <h3>Помощник по заказу</h3>
+            <p id="assistant-message" role="status">Помощник проверит, к какой смете относится ответ клиента.</p>
+            <p id="error" class="error" role="alert" hidden></p>
+            <blockquote class="draft" id="draft" hidden></blockquote>
+            <div class="controls">
+              <button type="button" class="primary" id="action" disabled>Проверить договорённость</button>
+              <a class="primary" id="pay" target="_blank" rel="noopener noreferrer" hidden>Открыть тестовую оплату</a>
+              <button type="button" class="secondary" id="check" hidden>Проверить оплату</button>
+              <button type="button" class="secondary" id="extra" hidden></button>
+            </div>
+            <div class="test-cards" id="test-cards" hidden>
+              <p><a href="https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing#test-bank-card" target="_blank" rel="noopener noreferrer">Тестовые карты ЮKassa</a></p>
+              <p>Оплата — 5555 5555 5555 4444</p>
+              <p id="decline-card" hidden>Отказ — 5555 5555 5555 4600</p>
+            </div>
+          </section>
+          <section class="card history" aria-labelledby="history-title">
+            <h3 id="history-title">Ход проверки</h3>
+            <p class="meta" id="empty-log">Здесь появятся вывод помощника и ответы ЮKassa.</p>
+            <ol id="journal"></ol>
+          </section>
+        </aside>
+      </div>
+      <dialog id="refund-dialog" aria-labelledby="refund-title">
+        <h2 id="refund-title">Подтвердить тестовый возврат</h2>
+        <p id="refund-description"></p>
+        <div class="controls">
+          <button type="button" class="primary" id="confirm-refund">Подтвердить возврат</button>
+          <form method="dialog"><button class="secondary" autofocus>Отмена</button></form>
+        </div>
+      </dialog>
+    </section>
   </main>
 </body>
 </html>
