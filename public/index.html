@@ -76,6 +76,7 @@
         </section>
       </div>
       <div class="dock" aria-label="Переписка и действия агента" role="group">
+        <button class="dock-button master-button" type="button" data-panel="master-panel" aria-haspopup="dialog" aria-controls="master-panel">Мастер · демо</button>
         <button class="dock-button" id="agent-button" type="button" data-panel="agent-panel" aria-haspopup="dialog" aria-controls="agent-panel" aria-label="Действия агента">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01"/></svg><span class="dock-label" aria-hidden="true">Агент</span>
         </button>
@@ -94,6 +95,24 @@
           <textarea id="client-message" rows="2" maxlength="500" required></textarea>
           <p id="chat-error" class="error" role="alert" hidden></p>
           <button type="submit" class="primary" id="analyze-message" disabled>Разобрать реплику</button>
+        </form>
+      </dialog>
+      <dialog class="order-drawer" id="master-panel" aria-labelledby="master-title">
+        <div class="drawer-head">
+          <h2 id="master-title">Мастер · демо</h2>
+          <form method="dialog"><button type="submit" class="icon-close" aria-label="Закрыть диалог с мастером" autofocus>×</button></form>
+        </div>
+        <p class="master-notice">Вы — клиент, отвечает ИИ-мастер. Это отдельный демо-диалог. Изменения заказа, оплата и возврат подтверждаются в карточке.</p>
+        <p class="master-context meta" id="master-context"></p>
+        <div class="drawer-body" id="master-scroll">
+          <p class="meta" id="master-empty">Спросите о смете, ткани или сроке выбранного заказа.</p>
+          <ol class="messages" id="master-messages" aria-live="polite" aria-relevant="additions"></ol>
+        </div>
+        <form class="message-form" id="master-form">
+          <label for="master-message">Сообщение мастеру от клиента</label>
+          <textarea id="master-message" rows="2" maxlength="500" placeholder="Из чего состоит смета?" required></textarea>
+          <p id="master-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="primary" id="send-master" disabled>Написать мастеру</button>
         </form>
       </dialog>
       <dialog class="order-drawer" id="agent-panel" aria-labelledby="history-title">

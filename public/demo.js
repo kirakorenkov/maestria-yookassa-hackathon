@@ -17,6 +17,10 @@ const chatError = get('chat-error');
 const messageForm = get('message-form');
 const messageInput = get('client-message');
 const analyzeMessage = get('analyze-message');
+const masterPanel = get('master-panel');
+const masterInput = get('master-message');
+const masterSend = get('send-master');
+const masterError = get('master-error');
 let current;
 let busy = false;
 let paymentCapabilities;
@@ -48,6 +52,10 @@ window.addEventListener('pageshow', event => {
 function openPanel(panel, focusInput = false) {
   if (panel.open) return;
   panel.showModal();
+  if (panel === masterPanel) {
+    get('master-scroll').scrollTop = get('master-scroll').scrollHeight;
+    return;
+  }
   if (panel !== chat) return;
   const evidence = chatScroll.querySelector('.evidence');
   chatScroll.scrollTop = evidence ? chatScroll.scrollTop + evidence.getBoundingClientRect().top - chatScroll.getBoundingClientRect().top - 16 : chatScroll.scrollHeight;
@@ -216,6 +224,7 @@ function render(state) {
   renderCapabilities(paymentsEnabled);
   scenarioPicker.value = order.key;
   scenarioPicker.disabled = busy;
+  renderMaster(state);
   renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement: last?.reason === 'agreed' });
   renderJournal(journal, [...order.chat, ...(order.afterPayment ?? [])]);
   get('order-id').textContent = 'Заказ ' + order.id;
@@ -372,6 +381,33 @@ function render(state) {
   get('decline-card').hidden = order.key !== 'declined';
 }
 
+function renderMaster({ order, masterChat = [] }) {
+  get('master-context').textContent = `Заказ ${order.id} · смета ${order.estimate.version} · ${amount.format(order.estimate.total)}`;
+  get('master-empty').hidden = masterChat.length > 0;
+  const list = get('master-messages');
+  const changed = list.dataset.thread !== JSON.stringify(masterChat);
+  if (changed) {
+    list.dataset.thread = JSON.stringify(masterChat);
+    list.replaceChildren(...masterChat.map(line => {
+      const item = document.createElement('li');
+      item.className = 'message' + (line.author === 'Клиент' ? ' client' : '');
+      const info = document.createElement('p');
+      info.className = 'message-info';
+      const author = document.createElement('strong');
+      author.textContent = line.author;
+      info.append(author);
+      const text = document.createElement('p');
+      text.textContent = line.text;
+      item.append(info, text);
+      return item;
+    }));
+    get('master-scroll').scrollTop = get('master-scroll').scrollHeight;
+  }
+  masterInput.readOnly = busy;
+  masterSend.disabled = busy || !masterInput.value.trim();
+  masterSend.textContent = busy ? 'Ждём ответа…' : 'Написать мастеру';
+}
+
 function apiPath(key) {
   return '/api/order' + (key ? '?case=' + encodeURIComponent(key) : '');
 }
@@ -381,6 +417,7 @@ async function submit(intent, details = {}) {
   busy = true;
   error.hidden = true;
   chatError.hidden = true;
+  masterError.hidden = true;
   render(current);
   try {
     const response = await fetch(apiPath(current.order.key), {
@@ -403,6 +440,10 @@ async function submit(intent, details = {}) {
       chatError.textContent = error.textContent;
       chatError.hidden = false;
     }
+    if (intent === 'master_reply') {
+      masterError.textContent = error.textContent;
+      masterError.hidden = false;
+    }
     return false;
   } finally {
     busy = false;
@@ -423,6 +464,7 @@ async function loadScenario(key) {
     if (!current) scenarioPicker.replaceChildren(...data.scenarios.map(scenario => new Option(scenario.label, scenario.key)));
     current = data;
     messageInput.value = '';
+    masterInput.value = '';
     if (data.paymentsEnabled && !paymentCapabilities && !capabilitiesLoading) void loadCapabilities();
     get('order-view').hidden = false;
     const url = new URL(location.href);
@@ -476,6 +518,16 @@ messageForm.addEventListener('submit', async event => {
   if (accepted || (latest()?.id !== previousId && latest()?.text === text)) {
     messageInput.value = '';
     analyzeMessage.disabled = true;
+  }
+});
+masterInput.addEventListener('input', () => { masterSend.disabled = busy || !masterInput.value.trim(); });
+get('master-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const text = masterInput.value.trim();
+  if (!text || busy) return;
+  if (await submit('master_reply', { text })) {
+    masterInput.value = '';
+    masterSend.disabled = true;
   }
 });
 extra.addEventListener('click', () => submit('receipt'));

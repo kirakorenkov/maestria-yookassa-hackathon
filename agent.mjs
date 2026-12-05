@@ -76,6 +76,7 @@ export const newSession = (scenario = order) => ({
   receipt: null, last: null, journal: [], busy: false,
   draft: null, refundOffer: null, refund: null, refundUncertain: false,
   paymentAttempt: null, refundAttempt: null, operationConflict: false, operationEstimate: null,
+  masterChat: [],
 });
 
 function testReceipt(label, amount) {
@@ -163,6 +164,7 @@ export function snapshot(session) {
     canCheckPayment: Boolean(session.uncertain ? session.paymentAttempt?.operationId : session.payment?.id),
     canCheckRefund: Boolean(session.refundUncertain ? session.refundAttempt?.operationId : session.refund?.id),
     last: session.last, journal: session.journal, canRestart: canRestart(session),
+    masterChat: session.masterChat ?? [],
   };
 }
 
