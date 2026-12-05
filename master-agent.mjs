@@ -1,3 +1,5 @@
+import { createEstimateOffer, demoSuitCatalog, suitProduct } from './estimates.mjs';
+
 const intents = ['greeting', 'estimate', 'new_item', 'materials', 'deadline', 'change', 'payment', 'refund', 'status', 'clarify', 'refuse'];
 const schema = {
   type: 'object', properties: { intent: { type: 'string', enum: intents } },
@@ -11,6 +13,7 @@ const instructions = [
   '«Из чего состоит смета?» / «Сколько стоит?» → estimate.',
   '«Можно ещё добавить пошив костюма, сколько он стоит?» / «Сколько стоит сшить ещё одно изделие?» → new_item.',
   '«Можно добавить пошив костюма?» → new_item, даже если цену ещё не спросили.',
+  '«Сколько будет стоить пошив костюма тройка?» / «Тройка» после обсуждения костюма → new_item.',
   'new_item — дополнительное изделие или его цена, а estimate — смета уже выбранного заказа. Не путай эти темы.',
   'Если обсуждаем дополнительное изделие и клиент уточняет его цену, оставайся в теме new_item.',
   '«А ткань моя или ваша?» → materials.',
@@ -61,7 +64,7 @@ const additionalItems = [
 
 function continuesAdditionalPrice(text, history) {
   if (history.findLast(line => line.author === 'Мастер · ИИ')?.intent !== 'new_item') return false;
-  if (!/сколько|цен[аыуе]|стоимост|расч[её]т/iu.test(text) || /ткан|подклад|срочност|текущ|исходн|оплат|возврат/iu.test(text)) return false;
+  if (!/сколько|цен[аыуе]|стоимост|расч[её]т|тройк|двойк/iu.test(text) || /ткан|подклад|срочност|текущ|исходн|оплат|возврат/iu.test(text)) return false;
   const item = additionalItems.find(([pattern]) => pattern.test(text));
   const previousClient = history.findLast(line => line.author === 'Клиент');
   return !item || item[0].test(previousClient?.text ?? '');
@@ -81,6 +84,22 @@ function additionalItemReply(text, history) {
   return `Можно рассмотреть ${service} дополнительно. Его стоимость в текущей смете не указана. ` +
     `Для расчёта нужны детали: ${details}, чья будет ткань и к какой дате нужно изделие. ` +
     'После этого мастер подтвердит возможность пошива и предложит цену. Добавление согласуем отдельно.';
+}
+
+function suitReply(session, text, history) {
+  const discussingSuit = /костюм/iu.test(text) || (history.findLast(line => line.author === 'Мастер · ИИ')?.intent === 'new_item' &&
+    history.some(line => line.author === 'Клиент' && /костюм/iu.test(line.text)) && !additionalItems.slice(1).some(([pattern]) => pattern.test(text)));
+  if (!discussingSuit) return null;
+  const productId = suitProduct(text, history);
+  if (!productId) return 'В демо пошив костюма-двойки стоит 20 000 ₽, тройки — 25 000 ₽, из ткани клиента. Это тестовые тарифы для показа изменения сметы. Какой вариант добавить: двойку или тройку?';
+  const product = demoSuitCatalog[productId];
+  if (session.order.estimate.demoSuit === productId) return `${product.label} уже включён в смету. Текущий итог — ${money(session.order.estimate.total)}. Повторно стоимость не добавляю.`;
+  session.estimateOffer = createEstimateOffer(session, productId);
+  const offer = session.estimateOffer;
+  return `${product.label}: ${money(product.price)}, ткань клиента. Это тестовый тариф для демонстрации. ` +
+    `Смета изменится с ${money(offer.fromTotal)} на ${money(offer.total)}, версия ${offer.version}. ` +
+    (offer.canApply ? 'Чтобы обновить позиции и итог, подтвердите новую смету кнопкой ниже. Платёж при этом не создаётся.' :
+      'По текущей смете уже есть операция. Для показа изменения используйте заказ без оплаты; исходный платёж не меняется.');
 }
 
 function replyFor(intent, facts, text, history) {
@@ -169,9 +188,11 @@ export async function runMasterAgent(session, request, classify) {
         // Fail closed: no exception text, reasoning or model-generated prose enters the conversation.
       }
     }
+    session.estimateOffer = null;
+    const suitText = intent === 'new_item' && source !== 'fallback' ? suitReply(session, text, (session.masterChat ?? []).slice(-8)) : null;
     const response = { author: 'Мастер · ИИ',
       text: source === 'fallback' ? 'Сейчас не удалось подготовить ответ мастера. Попробуйте ещё раз.' :
-        replyFor(intent, facts, text, (session.masterChat ?? []).slice(-8)), intent, source };
+        suitText ?? replyFor(intent, facts, text, (session.masterChat ?? []).slice(-8)), intent, source };
     session.masterChat = [...(session.masterChat ?? []), { author: 'Клиент', text }, response].slice(-24);
     return response;
   } finally {

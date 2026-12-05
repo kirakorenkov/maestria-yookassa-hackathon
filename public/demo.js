@@ -381,7 +381,7 @@ function render(state) {
   get('decline-card').hidden = order.key !== 'declined';
 }
 
-function renderMaster({ order, masterChat = [] }) {
+function renderMaster({ order, masterChat = [], estimateOffer }) {
   get('master-context').textContent = `Заказ ${order.id} · смета ${order.estimate.version} · ${amount.format(order.estimate.total)}`;
   get('master-empty').hidden = masterChat.length > 0;
   const list = get('master-messages');
@@ -406,6 +406,14 @@ function renderMaster({ order, masterChat = [] }) {
   masterInput.readOnly = busy;
   masterSend.disabled = busy || !masterInput.value.trim();
   masterSend.textContent = busy ? 'Ждём ответа…' : 'Написать мастеру';
+  get('estimate-offer').hidden = !estimateOffer;
+  if (estimateOffer) {
+    get('estimate-offer-details').textContent = `${estimateOffer.label}: ${amount.format(estimateOffer.price)}. ` +
+      `Итог: ${amount.format(estimateOffer.fromTotal)} → ${amount.format(estimateOffer.total)} · версия ${estimateOffer.version}.`;
+    get('estimate-offer-blocked').hidden = estimateOffer.canApply;
+    get('apply-estimate').disabled = busy || !estimateOffer.canApply;
+    get('apply-estimate').textContent = 'Применить смету на ' + amount.format(estimateOffer.total);
+  }
 }
 
 function apiPath(key) {
@@ -440,7 +448,7 @@ async function submit(intent, details = {}) {
       chatError.textContent = error.textContent;
       chatError.hidden = false;
     }
-    if (intent === 'master_reply') {
+    if (['master_reply', 'accept_estimate_change'].includes(intent)) {
       masterError.textContent = error.textContent;
       masterError.hidden = false;
     }
@@ -529,6 +537,9 @@ get('master-form').addEventListener('submit', async event => {
     masterInput.value = '';
     masterSend.disabled = true;
   }
+});
+get('apply-estimate').addEventListener('click', () => {
+  if (current?.estimateOffer) void submit('accept_estimate_change', { offerId: current.estimateOffer.id });
 });
 extra.addEventListener('click', () => submit('receipt'));
 check.addEventListener('click', () => submit('check'));

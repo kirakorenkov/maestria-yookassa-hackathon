@@ -102,12 +102,18 @@
           <h2 id="master-title">Мастер · демо</h2>
           <form method="dialog"><button type="submit" class="icon-close" aria-label="Закрыть диалог с мастером" autofocus>×</button></form>
         </div>
-        <p class="master-notice">Вы — клиент, отвечает ИИ-мастер. Это отдельный демо-диалог. Изменения заказа, оплата и возврат подтверждаются в карточке.</p>
+        <p class="master-notice">Вы — клиент, отвечает ИИ-мастер. Для примера доступны демо-тарифы на костюм. Новая смета применяется после подтверждения; оплата и возврат выполняются отдельно в карточке.</p>
         <p class="master-context meta" id="master-context"></p>
         <div class="drawer-body" id="master-scroll">
           <p class="meta" id="master-empty">Спросите о смете, ткани или сроке выбранного заказа.</p>
           <ol class="messages" id="master-messages" aria-live="polite" aria-relevant="additions"></ol>
         </div>
+        <section class="estimate-offer" id="estimate-offer" aria-label="Предложение новой сметы" hidden>
+          <p class="meta">Тестовый тариф · ткань клиента</p>
+          <p id="estimate-offer-details"></p>
+          <p id="estimate-offer-blocked" class="meta" hidden>По текущей смете уже есть операция. Выберите заказ без оплаты для показа изменения.</p>
+          <button type="button" class="primary" id="apply-estimate">Подтвердить новую смету</button>
+        </section>
         <form class="message-form" id="master-form">
           <label for="master-message">Сообщение мастеру от клиента</label>
           <textarea id="master-message" rows="2" maxlength="500" placeholder="Из чего состоит смета?" required></textarea>

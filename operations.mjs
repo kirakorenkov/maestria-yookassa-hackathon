@@ -1,6 +1,7 @@
 import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { canChangeEstimate, validateEstimateOffer } from './estimates.mjs';
 
 const emptyState = {
   approvedVersion: null, payment: null, paymentAttempt: null, uncertain: false,
@@ -10,7 +11,7 @@ const emptyState = {
 export class OperationConflictError extends Error {}
 
 function clearedForNewEstimate(state) {
-  return state.payment?.status === 'canceled' && !state.uncertain && !state.refund && !state.refundUncertain;
+  return (!state.payment || state.payment.status === 'canceled') && !state.uncertain && !state.refund && !state.refundUncertain;
 }
 
 function applyState(session, state, operationEstimate = null) {
@@ -37,6 +38,10 @@ export function openOperationStore(path) {
       revision INTEGER NOT NULL,
       state TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS order_estimates (
+      order_id TEXT PRIMARY KEY,
+      payload TEXT NOT NULL
+    ) STRICT;
   `);
   const read = db.prepare('SELECT estimate_version, estimate_total, revision, state FROM order_operations WHERE order_id = ?');
   const insert = db.prepare(`INSERT INTO order_operations (order_id, estimate_version, estimate_total, revision, state)
@@ -44,8 +49,37 @@ export function openOperationStore(path) {
   const update = db.prepare(`UPDATE order_operations SET estimate_version = ?, estimate_total = ?,
     revision = revision + 1, state = ? WHERE order_id = ? AND revision = ?`);
   const revisions = new WeakMap();
+  const readEstimate = db.prepare('SELECT payload FROM order_estimates WHERE order_id = ?');
+  const writeEstimate = db.prepare(`INSERT INTO order_estimates (order_id, payload) VALUES (?, ?)
+    ON CONFLICT(order_id) DO UPDATE SET payload = excluded.payload`);
+
+  function currentOrder(scenario) {
+    const row = readEstimate.get(scenario.id);
+    return row ? JSON.parse(row.payload) : scenario;
+  }
 
   return {
+    currentOrder,
+    applyEstimate(session, offerId) {
+      const next = validateEstimateOffer(session, offerId);
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const actual = currentOrder(session.order);
+        if (actual.estimate.version !== session.order.estimate.version || actual.estimate.total !== session.order.estimate.total) {
+          throw new OperationConflictError('Смета уже изменилась в другой вкладке. Обновите карточку.');
+        }
+        const row = read.get(session.order.id);
+        if (row && !canChangeEstimate(JSON.parse(row.state))) {
+          throw new OperationConflictError('По смете уже начата платёжная операция. Сначала сверьте её.');
+        }
+        writeEstimate.run(next.id, JSON.stringify(next));
+        db.exec('COMMIT');
+        return next;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
     restore(session) {
       if (session.busy) return;
       const { id, estimate } = session.order;
@@ -66,9 +100,20 @@ export function openOperationStore(path) {
       const estimate = session.operationEstimate ?? session.order.estimate;
       const revision = revisions.get(session) ?? 0;
       const state = JSON.stringify(Object.fromEntries(Object.keys(emptyState).map(key => [key, session[key]])));
-      const result = revision ? update.run(estimate.version, estimate.total, state, id, revision) :
-        insert.run(id, estimate.version, estimate.total, state);
-      if (result.changes !== 1) throw new OperationConflictError('Платёжное состояние изменилось. Обновите карточку заказа.');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const actual = currentOrder(session.order);
+        if (!reconciliation && (actual.estimate.version !== estimate.version || actual.estimate.total !== estimate.total)) {
+          throw new OperationConflictError('Смета изменилась. Обновите карточку перед платёжным действием.');
+        }
+        const result = revision ? update.run(estimate.version, estimate.total, state, id, revision) :
+          insert.run(id, estimate.version, estimate.total, state);
+        if (result.changes !== 1) throw new OperationConflictError('Платёжное состояние изменилось. Обновите карточку заказа.');
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
       revisions.set(session, revision + 1);
       if (session.operationConflict && clearedForNewEstimate(session)) applyState(session, emptyState);
     },

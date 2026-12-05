@@ -22,7 +22,7 @@ export function orderFacts({ order, payment, refund, refundOffer, refundUncertai
     amounts.push(['Оплачено', paid], [returned ? 'Возвращено' : canceled ? 'Возврат отменён' : refundUncertain ? 'На сверке' : 'К возврату', adjustment],
       [returned || canceled ? 'Оплачено за пошив' : 'Останется за пошив', canceled ? paid : paid - adjustment]);
   } else if (previous && !operationConflict) {
-    amounts.push(['Клиент подтвердил', previous.total], ['Текущая смета', order.estimate.total]);
+    amounts.push([previous.evidenceId ? 'Клиент подтвердил' : 'Прежняя смета', previous.total], ['Текущая смета', order.estimate.total]);
   }
   return { evidenceId: refundOffer?.evidenceId ?? last?.evidenceId ?? previous?.evidenceId, amounts };
 }

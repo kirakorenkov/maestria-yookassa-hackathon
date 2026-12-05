@@ -229,6 +229,9 @@ dialog::backdrop { background: rgb(36 25 19 / 38%); }
 .master-context { padding: 0 16px 8px; border-bottom: 1px solid var(--line); }
 #master-panel .drawer-body { min-height: 90px; }
 #master-panel .message-form { flex-shrink: 0; }
+.estimate-offer { padding: 12px 16px; border-top: 1px solid var(--line); background: var(--sage); flex-shrink: 0; }
+.estimate-offer p + p, .estimate-offer button { margin-top: 8px; }
+.estimate-offer .primary { width: 100%; font-size: .875rem; }
 .messages, .history ol { list-style: none; padding: 0; }
 .messages { display: grid; gap: 8px; }
 .message { padding: 10px 12px; width: fit-content; max-width: 94%; background: var(--quiet); border: 1px solid transparent; border-radius: 12px; overflow-wrap: anywhere; }

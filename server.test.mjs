@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-async function startDemo(t, network = false) {
+async function startDemo(t, network = false, extraEnv = {}) {
   const probe = createServer();
   probe.listen(0, '127.0.0.1');
   await once(probe, 'listening');
@@ -16,7 +16,7 @@ async function startDemo(t, network = false) {
   const directory = await mkdtemp(join(tmpdir(), 'maestria-server-'));
   const mobileHost = '192.0.2.10:' + port;
   const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1',
-    MAESTRIA_STATE_PATH: join(directory, 'operations.sqlite') };
+    MAESTRIA_STATE_PATH: join(directory, 'operations.sqlite'), ...extraEnv };
   delete env.YOOKASSA_MCP_TOKEN;
   delete env.DEMO_ORIGIN;
   if (network) env.DEMO_ORIGIN = 'http://' + mobileHost;
@@ -48,16 +48,17 @@ async function startDemo(t, network = false) {
   return { port, mobileHost, localHost: '127.0.0.1:' + port };
 }
 
-function httpCall(port, host, origin, payload = { action: 'reset' }, path = '/api/order') {
+function httpCall(port, host, origin, payload = { action: 'reset' }, path = '/api/order', cookie) {
   return new Promise((resolve, reject) => {
     const req = request({ hostname: '127.0.0.1', port, path,
       method: origin ? 'POST' : 'GET', headers: { Host: host,
+        ...(cookie && { Cookie: cookie }),
         ...(origin && { Origin: origin, 'Content-Type': 'application/json' }) },
     }, res => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', data => { body += data; });
-      res.on('end', () => resolve({ status: res.statusCode, body }));
+      res.on('end', () => resolve({ status: res.statusCode, body, headers: res.headers }));
     });
     req.on('error', reject);
     req.end(origin ? JSON.stringify(payload) : undefined);
@@ -68,6 +69,46 @@ test('по умолчанию демо отклоняет адрес телеф�
   const { port, mobileHost, localHost } = await startDemo(t);
   assert.equal((await httpCall(port, localHost)).status, 200);
   assert.equal((await httpCall(port, mobileHost)).status, 403);
+});
+
+test('через HTTP предложение тройки меняет версию и итог только после подтверждения', async t => {
+  const model = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    assert.doesNotMatch(body, /YOOKASSA_MCP_TOKEN/);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: '{"intent":"new_item"}' } }] }));
+  });
+  model.listen(0, '127.0.0.1');
+  await once(model, 'listening');
+  t.after(() => new Promise(resolve => model.close(resolve)));
+  const { port, localHost } = await startDemo(t, false, { MODEL_URL: 'http://127.0.0.1:' + model.address().port });
+  const origin = 'http://' + localHost;
+  const path = '/api/order?case=partial-refund';
+  const quote = await httpCall(port, localHost, origin, { action: 'master_reply', text: 'Сколько будет стоить пошив костюма тройка?' }, path);
+  const proposal = JSON.parse(quote.body);
+  const cookie = quote.headers['set-cookie'][0].split(';')[0];
+  assert.equal(proposal.order.estimate.total, 9500);
+  assert.equal(proposal.estimateOffer.price, 25000);
+  assert.equal(proposal.estimateOffer.total, 34500);
+  const denied = await httpCall(port, localHost, 'https://example.com', { action: 'accept_estimate_change', offerId: proposal.estimateOffer.id }, path, cookie);
+  assert.equal(denied.status, 403);
+  const applied = await httpCall(port, localHost, origin, {
+    action: 'accept_estimate_change', offerId: proposal.estimateOffer.id, total: 1, price: 1,
+  }, path, cookie);
+  assert.equal(applied.status, 200);
+  const state = JSON.parse(applied.body);
+  assert.equal(state.order.estimate.total, 34500);
+  assert.equal(state.order.estimate.version, 3);
+  assert.equal(state.confirmed, false);
+  assert.equal(state.payment, null);
+  assert.equal(state.estimateOffer, null);
+  const anotherBrowser = JSON.parse((await httpCall(port, localHost, undefined, undefined, path)).body);
+  assert.equal(anotherBrowser.order.estimate.total, 34500);
+  assert.equal(anotherBrowser.scenarios.find(item => item.key === 'partial-refund').total, 34500);
+  const repeated = await httpCall(port, localHost, origin, { action: 'accept_estimate_change', offerId: proposal.estimateOffer.id }, path, cookie);
+  assert.equal(repeated.status, 400);
+  assert.equal(JSON.parse(repeated.body).order.estimate.total, 34500);
 });
 
 test('в локальной сети разрешены только заданные адреса и действия с того же адреса', async t => {

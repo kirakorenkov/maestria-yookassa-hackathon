@@ -57,7 +57,11 @@ createServer(async (req, res) => {
   const requestOrigin = 'http://' + req.headers.host;
   if (!allowedOrigins.has(requestOrigin)) return send(res, 403, 'text/plain', 'Forbidden');
   const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
-    JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp) }));
+    JSON.stringify({ ...data, ...(data.scenarios && { scenarios: data.scenarios.map(item => {
+      const current = operationStore.currentOrder(scenarios.find(scenario => scenario.key === item.key));
+      return { ...item, total: current.estimate.total,
+        ...(current.previousEstimate && { previousTotal: current.previousEstimate.total }) };
+    }) }), paymentsEnabled: Boolean(mcp) }));
   if (req.method === 'GET') {
     if (path === '/') return send(res, 200, 'text/html; charset=utf-8', page);
     if (path === '/demo.css') return send(res, 200, 'text/css; charset=utf-8', css);
@@ -86,8 +90,8 @@ createServer(async (req, res) => {
   }
 
   const key = url.searchParams.get('case') ?? scenarios[0].key;
-  const order = scenarios.find(item => item.key === key);
-  if (!order) return json(404, { error: 'Сценарий не найден.' });
+  const scenario = scenarios.find(item => item.key === key);
+  if (!scenario) return json(404, { error: 'Сценарий не найден.' });
 
   let sid = req.headers.cookie?.match(/(?:^|;\s*)maestria_demo=([a-f0-9-]+)(?=;|$)/)?.[1];
   if (!sessions.has(sid)) {
@@ -96,23 +100,30 @@ createServer(async (req, res) => {
     res.setHeader('Set-Cookie', 'maestria_demo=' + sid + '; Path=/; HttpOnly; SameSite=Strict');
   }
   const group = sessions.get(sid);
+  function currentSession(base) {
+    const order = operationStore.currentOrder(base);
+    let session = group.get(base.key);
+    if (!session) {
+      session = newSession(order);
+      group.set(base.key, session);
+    } else if (!session.busy && (session.order.estimate.version !== order.estimate.version || session.order.estimate.total !== order.estimate.total)) {
+      const masterChat = session.masterChat;
+      Object.assign(session, newSession(order), { masterChat });
+    }
+    operationStore.restore(session);
+    return session;
+  }
   if (path === '/api/summary') {
     try {
-      const allOrders = scenarios.map(scenario => {
-        const session = group.get(scenario.key) ?? newSession(scenario);
-        operationStore.restore(session);
-        return session;
-      });
+      const allOrders = scenarios.map(currentSession);
       return json(200, summarizeOrders(allOrders));
     } catch {
       return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
     }
   }
-  if (!group.has(key)) group.set(key, newSession(order));
-  const session = group.get(key);
-
+  let session;
   try {
-    operationStore.restore(session);
+    session = currentSession(scenario);
   } catch {
     return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
   }
@@ -128,6 +139,15 @@ createServer(async (req, res) => {
     const request = JSON.parse(body);
     if (request.action === 'master_reply') {
       await runMasterAgent(session, request, classifyMaster);
+      return json(200, snapshot(session));
+    }
+    if (request.action === 'accept_estimate_change') {
+      if (session.busy) throw new Error('Дождитесь завершения текущего действия.');
+      const next = operationStore.applyEstimate(session, request.offerId);
+      const masterChat = [...session.masterChat, { author: 'Мастер · ИИ', intent: 'estimate', source: 'catalog',
+        text: `Смета обновлена до версии ${next.estimate.version}. Итог ${next.estimate.total} ₽. В карточке нужно заново получить согласие клиента на эту сумму; платёж не создавался.` }].slice(-24);
+      Object.assign(session, newSession(next), { masterChat });
+      operationStore.restore(session);
       return json(200, snapshot(session));
     }
     if (!mcp && !['analyze', 'analyze_message', 'draft', 'reset'].includes(request.action)) {
