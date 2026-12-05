@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Макет: заявка мастеру и отзыв — монитор</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --ink:#141210; --muted:#6B6663; --faint:#948E89;
+    --line:#DCD6CF; --lineSoft:#EAE5DF; --sand:#F1EADD; --supplies:#EAE4DC;
+    --brand:#9F232D; --brandTint:#FBF0F1; --bg:#FFFFFF; --bgSoft:#F7F4F1;
+    --star:#C9A227; --ok:#2F7D4F;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Onest',system-ui,sans-serif;background:#8E8880;color:var(--ink);-webkit-font-smoothing:antialiased}
+  .stage{width:1360px;margin:0 auto;padding:28px 40px 60px}
+  .note{color:#fff;font-size:18px;font-weight:600;margin:0 0 6px}
+  .noteP{color:#EDE8E2;font-size:13.5px;margin:0 0 22px;max-width:1000px;line-height:1.55}
+  .cap{color:#fff;font-size:15px;font-weight:600;margin:30px 0 10px}
+
+  .win{width:1280px;background:var(--bg);border-radius:14px;overflow:hidden;box-shadow:0 16px 48px rgba(0,0,0,.28)}
+  .chrome{height:34px;background:#EDE9E4;display:flex;align-items:center;gap:7px;padding:0 14px}
+  .chrome i{width:11px;height:11px;border-radius:99px;background:#D5CEC6;display:block}
+  .url{margin-left:14px;height:22px;flex:0 0 420px;border-radius:7px;background:#fff;font-size:11.5px;color:var(--faint);display:flex;align-items:center;padding:0 10px}
+
+  .nav{display:flex;align-items:center;gap:30px;padding:16px 40px;border-bottom:1px solid var(--lineSoft)}
+  .logo{font-size:19px;font-weight:600;letter-spacing:-.4px;margin-right:18px}
+  .nav span{font-size:14px;color:var(--muted)}
+  .nav .on{color:var(--ink);font-weight:500}
+  .nav .sp{flex:1}
+  .ava0{width:32px;height:32px;border-radius:99px;background:#DCE3EA;color:#4A5B6C;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center}
+
+  .page{padding:28px 40px 40px}
+  .head{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+  .back{width:38px;height:38px;border-radius:999px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:18px}
+  .title{font-size:28px;font-weight:600;letter-spacing:-1px}
+
+  .cols{display:grid;grid-template-columns:1fr 380px;gap:40px;align-items:start}
+  .label{font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--faint);margin:0 0 9px}
+  .block{margin-bottom:26px}
+  .meta{font-size:13.5px;color:var(--muted);line-height:1.45}
+  .faint{font-size:13px;color:var(--faint);line-height:1.45}
+
+  .area{border:1px solid var(--ink);border-radius:12px;padding:14px 16px;min-height:150px;font-size:16px;line-height:1.55}
+  .area .p{color:var(--faint)}
+  .hints{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+  .hint{font-size:13px;padding:7px 12px;border-radius:999px;background:var(--bgSoft);color:var(--muted)}
+  .hint b{color:var(--ink);font-weight:500}
+
+  .tiles{display:flex;gap:10px}
+  .tile{width:96px;height:96px;border-radius:12px;background:var(--supplies);position:relative}
+  .tile .x{position:absolute;top:-7px;right:-7px;width:26px;height:26px;border-radius:99px;background:var(--ink);color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+  .add{width:96px;height:96px;border-radius:12px;border:1px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:12.5px}
+  .add i{font-style:normal;font-size:22px;line-height:1;color:var(--muted)}
+
+  .line{display:flex;align-items:center;gap:14px;padding:15px 0;border-top:1px solid var(--lineSoft)}
+  .line.last{border-bottom:1px solid var(--lineSoft)}
+  .line .t{flex:1}
+  .line b{font-size:15px;font-weight:500;display:block}
+  .link{font-size:14px;color:var(--brand);font-weight:500}
+  .sw{width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;flex:none}
+  .sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:99px;background:#fff}
+  .bar{height:6px;border-radius:9px;background:var(--lineSoft);overflow:hidden;margin-top:7px;width:160px}
+  .bar div{height:100%;width:50%;background:var(--ink)}
+
+  /* правая колонка */
+  .side{border:1px solid var(--line);border-radius:16px;padding:20px}
+  .who{display:flex;gap:13px;align-items:center;padding-bottom:18px;border-bottom:1px solid var(--lineSoft)}
+  .ava{width:52px;height:52px;border-radius:999px;background:#E6D9C6;color:#6E5A3E;font-weight:600;font-size:20px;display:flex;align-items:center;justify-content:center;flex:none}
+  .who b{font-size:16px;font-weight:600;display:block}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ok);margin-top:4px}
+  .dot{width:6px;height:6px;border-radius:9px;background:var(--ok)}
+  .next{padding:16px 0 4px}
+  .step{display:flex;gap:11px;margin-bottom:13px}
+  .num{width:22px;height:22px;border-radius:99px;background:var(--bgSoft);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none;color:var(--muted)}
+  .step span{font-size:13.5px;line-height:1.45;color:var(--muted)}
+  .btn{height:48px;border-radius:12px;background:var(--brand);color:#fff;font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:center;margin-top:8px}
+  .under{font-size:12.5px;color:var(--faint);text-align:center;margin-top:9px}
+
+  /* отзыв */
+  .rcols{display:grid;grid-template-columns:360px 1fr;gap:48px;align-items:start;max-width:1040px}
+  .bigPhoto{width:360px;height:450px;border-radius:16px;background:linear-gradient(160deg,#D9CBB5,#EAE0D1)}
+  .itemName{font-size:19px;font-weight:600;letter-spacing:-.4px;margin:16px 0 4px;line-height:1.3}
+  .mini{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .miniA{width:26px;height:26px;border-radius:99px;background:#E6D9C6;color:#6E5A3E;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+  .q{font-size:30px;font-weight:600;letter-spacing:-1px;margin:4px 0 16px}
+  .stars{display:flex;gap:12px;align-items:center}
+  .star{font-size:46px;line-height:1;color:var(--star)}
+  .star.off{color:var(--line)}
+  .word{font-size:15px;font-weight:500;margin-left:10px}
+  .tags{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 28px}
+  .tag{font-size:13.5px;padding:9px 14px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .tag.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:500}
+  .area.soft{border-color:var(--line);min-height:110px}
+  .rfoot{display:flex;align-items:center;gap:18px;margin-top:26px}
+  .rfoot .btn{margin:0;width:260px}
+</style>
+</head>
+<body>
+<div class="stage">
+
+<div class="note">Те же два экрана на мониторе</div>
+<div class="noteP">На широком окне у обоих экранов две колонки. В заявке справа — всё, что про отправку: кому, что будет дальше и кнопка; она стоит на месте, пока слева пишешь и прикладываешь фото. В отзыве слева — сама вещь крупно, справа — оценка: смотришь на вещь и оцениваешь её, а не абстрактную «работу».</div>
+
+<!-- ═════════════ ЗАЯВКА ═════════════ -->
+<div class="cap">1. Заявка мастеру</div>
+<div class="win">
+  <div class="chrome"><i></i><i></i><i></i><div class="url">maestria.ru/client/order/…</div></div>
+  <div class="nav">
+    <div class="logo">Maestria</div>
+    <span>Главная</span><span class="on">Мастера</span><span>Заказы</span><span>Чаты</span>
+    <div class="sp"></div>
+    <div class="ava0">Т</div>
+  </div>
+
+  <div class="page">
+    <div class="head"><div class="back">‹</div><div class="title">Заявка</div></div>
+
+    <div class="cols">
+      <div>
+        <div class="block">
+          <div class="label">Что нужно сшить</div>
+          <div class="area"><span class="p">Платье в пол из плотного шёлка, открытая спина. Нужно к свадьбе сестры 12 октября…</span></div>
+          <div class="hints">
+            <span class="hint"><b>+</b> изделие</span>
+            <span class="hint"><b>+</b> ткань</span>
+            <span class="hint"><b>+</b> к какому числу</span>
+            <span class="hint"><b>+</b> бюджет</span>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="label">Фото и файлы</div>
+          <div class="tiles">
+            <div class="tile"><span class="x">×</span></div>
+            <div class="tile"></div>
+            <div class="add"><i>+</i>Фото</div>
+            <div class="add"><i>+</i>Файл</div>
+          </div>
+          <div class="faint" style="margin-top:9px">До 3 фото и 3 файлов · после отправки не меняются</div>
+        </div>
+
+        <div>
+          <div class="line">
+            <div class="t"><b>Мерки · 4 из 8</b><div class="bar"><div></div></div></div>
+            <span class="link">Дополнить</span>
+          </div>
+          <div class="line last">
+            <div class="t"><b>Отправить нескольким мастерам</b><div class="faint">Сравните цены и сроки, выберете одного — остальным заявка отменится</div></div>
+            <div class="sw"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="side">
+        <div class="who">
+          <div class="ava">И</div>
+          <div>
+            <b>Ирина Соколова</b>
+            <div class="meta">Москва · платья, пальто · ★ 4,9</div>
+            <div class="pill"><span class="dot"></span>свободна · отвечает за ~15 мин</div>
+          </div>
+        </div>
+        <div class="next">
+          <div class="label">Что будет дальше</div>
+          <div class="step"><span class="num">1</span><span>Мастер посмотрит заявку и назовёт цену строками</span></div>
+          <div class="step"><span class="num">2</span><span>Вы примете её или откажетесь</span></div>
+          <div class="step"><span class="num">3</span><span>Работа начнётся только после вашего согласия</span></div>
+        </div>
+        <div class="btn">Отправить заявку</div>
+        <div class="under">Ни к чему не обязывает</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ ОТЗЫВ ═════════════ -->
+<div class="cap">2. Отзыв</div>
+<div class="win">
+  <div class="chrome"><i></i><i></i><i></i><div class="url">maestria.ru/client/review/…</div></div>
+  <div class="nav">
+    <div class="logo">Maestria</div>
+    <span>Главная</span><span>Мастера</span><span class="on">Заказы</span><span>Чаты</span>
+    <div class="sp"></div>
+    <div class="ava0">Т</div>
+  </div>
+
+  <div class="page">
+    <div class="head"><div class="back">‹</div><div class="title">Отзыв</div></div>
+
+    <div class="rcols">
+      <div>
+        <div class="bigPhoto"></div>
+        <div class="itemName">Костюм двойка из тонкой шерсти</div>
+        <div class="faint">Заказ №1039 · сдан 20 августа</div>
+        <div class="mini"><span class="miniA">И</span><span class="meta">Ирина Соколова</span></div>
+      </div>
+
+      <div>
+        <div class="q">Как вам вещь?</div>
+        <div class="stars">
+          <span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star off">★</span>
+          <span class="word">Хорошо</span>
+        </div>
+        <div class="tags">
+          <span class="tag on">Точно в срок</span>
+          <span class="tag on">Сидит по фигуре</span>
+          <span class="tag">Аккуратные швы</span>
+          <span class="tag">Приятно общаться</span>
+          <span class="tag">Цена по делу</span>
+        </div>
+
+        <div class="label">Пара слов от себя · необязательно</div>
+        <div class="area soft"><span class="p">Что понравилось, что можно было сделать иначе</span></div>
+
+        <div class="label" style="margin-top:22px">Фото в вещи</div>
+        <div class="tiles"><div class="add"><i>+</i>Фото</div></div>
+
+        <div class="rfoot">
+          <div class="btn">Отправить отзыв</div>
+          <div class="faint">Отзыв увидят все, кто смотрит карточку мастера</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

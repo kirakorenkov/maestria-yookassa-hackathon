@@ -1,0 +1,215 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Макет: смета мастера</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --ink:#141210; --muted:#6B6663; --faint:#948E89;
+    --line:#DCD6CF; --lineSoft:#EAE5DF; --sand:#F1EADD; --supplies:#EAE4DC;
+    --brand:#9F232D; --bg:#FFFFFF; --bgSoft:#F7F4F1; --fill:#141210;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Onest',system-ui,sans-serif;background:#8E8880;color:var(--ink);-webkit-font-smoothing:antialiased}
+  .stage{max-width:1320px;margin:0 auto;padding:28px 20px 60px}
+  .note{color:#fff;font-size:17px;font-weight:600;margin:0 0 6px}
+  .noteP{color:#EDE8E2;font-size:13px;margin:0 0 18px;max-width:980px;line-height:1.55}
+  .row{display:flex;gap:36px;flex-wrap:wrap;align-items:flex-start}
+  .col{display:flex;flex-direction:column;gap:10px}
+  .cap{color:#fff;font-size:14px;font-weight:600}
+  .capS{color:#EDE8E2;font-size:12.5px;max-width:393px;line-height:1.5}
+
+  .ph{width:393px;height:852px;background:var(--bg);border-radius:30px;border:8px solid #2A2724;overflow:hidden;position:relative;display:flex;flex-direction:column}
+  .scroll{flex:1;overflow:hidden;padding:0 16px}
+  .head{display:flex;align-items:center;gap:12px;padding:52px 16px 10px}
+  .back{width:36px;height:36px;border-radius:999px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:none}
+  .title{font-size:24px;font-weight:600;letter-spacing:-.8px}
+  .label{font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--faint);margin:0}
+  .meta{font-size:13px;color:var(--muted);line-height:1.45}
+
+  .ctx{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);padding:2px 0 14px}
+  .ctx .dot{width:7px;height:7px;border-radius:9px;background:#B7791F}
+
+  /* смета */
+  .est{border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px}
+  .est-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+  .est-h .meta{font-size:12.5px}
+
+  .r{padding:12px 0 12px;border-bottom:1px solid var(--lineSoft)}
+  .r-top{display:flex;align-items:center;gap:10px}
+  .kind{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 12px;border-radius:999px;background:var(--bgSoft);font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap}
+  .kind svg{flex:none}
+  .kind.on{outline:1.5px solid var(--ink);background:#fff}
+  .sp{flex:1}
+  .amt{font-size:16px;font-weight:500;font-variant-numeric:tabular-nums;min-width:86px;text-align:right;border-bottom:1px solid var(--line);padding:6px 0 5px}
+  .amt.empty{color:var(--faint);font-weight:400}
+  .x{width:32px;height:32px;display:flex;align-items:center;justify-content:center;color:var(--faint);flex:none;margin-right:-6px}
+  .desc{margin-top:8px;font-size:15px;color:var(--ink);padding:7px 0 6px;border-bottom:1px solid var(--line)}
+  .desc.ph-t{color:var(--faint)}
+
+  .addr{display:flex;align-items:center;gap:8px;padding:14px 0 4px;font-size:14px;font-weight:500}
+  .tot{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+  .tot b{font-size:14px;font-weight:600}
+  .tot span{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+  .fine{font-size:12px;color:var(--faint);line-height:1.5;margin-top:8px}
+
+  .dock{border-top:1px solid var(--lineSoft);padding:12px 16px 26px;display:flex;gap:8px;background:#fff}
+  .btn{flex:1;height:46px;border-radius:12px;background:var(--brand);color:#fff;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center}
+  .ghost{height:46px;padding:0 18px;border-radius:12px;border:1px solid var(--line);font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:center}
+
+  /* шторка */
+  .shade{position:absolute;inset:0;background:rgba(20,18,16,.35)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;padding:10px 0 26px}
+  .grab{width:40px;height:4px;border-radius:9px;background:var(--line);margin:0 auto 12px}
+  .sh-t{font-size:18px;font-weight:600;padding:0 20px 2px;letter-spacing:-.3px}
+  .sh-s{font-size:12.5px;color:var(--muted);padding:0 20px 8px}
+  .opt{display:flex;align-items:center;gap:14px;padding:11px 20px}
+  .opt .ic{width:34px;height:34px;border-radius:10px;background:var(--bgSoft);display:flex;align-items:center;justify-content:center;flex:none}
+  .opt b{font-size:15px;font-weight:500;display:block}
+  .opt i{font-style:normal;font-size:12.5px;color:var(--faint);display:block;margin-top:1px}
+  .opt .t{flex:1}
+  .opt.sel b{font-weight:600}
+  .opt + .opt{border-top:1px solid var(--lineSoft)}
+
+  /* монитор */
+  .desk{width:880px;background:#fff;border-radius:14px;border:8px solid #2A2724;overflow:hidden;position:relative}
+  .desk-in{display:flex}
+  .side{width:200px;border-right:1px solid var(--lineSoft);padding:26px 16px;flex:none}
+  .side div{font-size:13.5px;color:var(--muted);padding:8px 10px;border-radius:8px}
+  .side .on{background:var(--bgSoft);color:var(--ink);font-weight:500}
+  .main{flex:1;padding:30px 40px 36px;min-height:700px}
+  .main .title{font-size:26px;margin-bottom:4px}
+  .d-est{border:1px solid var(--line);border-radius:14px;padding:18px 20px 16px;max-width:600px;margin-top:18px;position:relative}
+  .d-r{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--lineSoft)}
+  .d-r .kind{min-width:128px;justify-content:space-between}
+  .d-r .desc{flex:1;margin:0}
+  .menu{position:absolute;left:20px;top:150px;width:300px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(20,18,16,.12);padding:6px 0;z-index:3}
+  .menu .opt{padding:8px 14px;gap:12px}
+  .menu .opt .ic{width:28px;height:28px;border-radius:8px}
+  .menu .opt b{font-size:14px}
+  .menu .opt i{font-size:12px}
+  .d-actions{display:flex;gap:8px;margin-top:14px;max-width:340px}
+</style>
+</head>
+<body>
+<div class="stage">
+  <p class="note">Смета мастера — категория строки одной кнопкой</p>
+  <p class="noteP">Сейчас над каждой строкой сметы стоят все семь пилюль — «Ткань, Фурнитура, Расходники, Логистика, Работа, Срочность, Другое», и одна строка занимает три этажа: на экран телефона не помещается даже две строки сметы. Предлагаю: категория — одна кнопка со стрелкой в начале строки, по нажатию — список с пояснениями. Под ней описание, справа сумма. «Добавить строку» сразу спрашивает, что добавить. Данные и отправка не меняются.</p>
+
+  <div class="row">
+    <!-- 1. Телефон: смета -->
+    <div class="col">
+      <div class="cap">1 · Телефон: смета</div>
+      <div class="capS">Строка — два этажа вместо трёх: категория и сумма, под ними описание. Подсказка в описании — от категории: «шерсть, 3 м» у ткани, «раскрой, пошив, примерки» у работы.</div>
+      <div class="ph">
+        <div class="head"><div class="back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></div><div class="title">Заказ №1037</div></div>
+        <div class="scroll">
+          <div class="ctx"><span class="dot"></span>В работе · Тест Клиент</div>
+          <div class="est">
+            <div class="est-h"><p class="label">Смета</p><span class="meta">клиент увидит строками</span></div>
+
+            <div class="r">
+              <div class="r-top">
+                <span class="kind">Ткань <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6663" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+                <span class="sp"></span>
+                <span class="amt">8 500</span><span class="x">✕</span>
+              </div>
+              <div class="desc">Шёлк плотный, 3,5 м</div>
+            </div>
+
+            <div class="r">
+              <div class="r-top">
+                <span class="kind">Фурнитура <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6663" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+                <span class="sp"></span>
+                <span class="amt">1 200</span><span class="x">✕</span>
+              </div>
+              <div class="desc">Потайная молния, подклад</div>
+            </div>
+
+            <div class="r">
+              <div class="r-top">
+                <span class="kind">Работа <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6663" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+                <span class="sp"></span>
+                <span class="amt">14 300</span><span class="x">✕</span>
+              </div>
+              <div class="desc ph-t">раскрой, пошив, примерки</div>
+            </div>
+
+            <div class="addr"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Добавить строку</div>
+
+            <div class="tot"><b>Итого</b><span>24 000 ₽</span></div>
+            <div class="fine">Клиент увидит смету целиком и сможет принять или отклонить цену. Правка после согласия снова потребует согласия.</div>
+          </div>
+        </div>
+        <div class="dock"><div class="btn">Отправить смету</div><div class="ghost">Отмена</div></div>
+      </div>
+    </div>
+
+    <!-- 2. Телефон: выбор категории -->
+    <div class="col">
+      <div class="cap">2 · Нажали на категорию</div>
+      <div class="capS">Шторка снизу: семь пунктов с пояснением, что сюда относится. «Расходники» и «Логистика» без пояснения путали — теперь видно, что это. Тот же список открывает «Добавить строку».</div>
+      <div class="ph">
+        <div class="head"><div class="back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></div><div class="title">Заказ №1037</div></div>
+        <div class="scroll">
+          <div class="ctx"><span class="dot"></span>В работе · Тест Клиент</div>
+          <div class="est">
+            <div class="est-h"><p class="label">Смета</p><span class="meta">клиент увидит строками</span></div>
+            <div class="r"><div class="r-top"><span class="kind on">Ткань <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg></span><span class="sp"></span><span class="amt">8 500</span><span class="x">✕</span></div><div class="desc">Шёлк плотный, 3,5 м</div></div>
+          </div>
+        </div>
+        <div class="shade"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="sh-t">Что это за строка?</div>
+          <div class="sh-s">Клиент увидит название — и поймёт, за что платит</div>
+          <div class="opt sel"><span class="t"><b>Ткань</b><i>шерсть, шёлк, лён — с метражом</i></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg></div>
+          <div class="opt"><span class="t"><b>Фурнитура</b><i>пуговицы, молния, подклад</i></span></div>
+          <div class="opt"><span class="t"><b>Расходники</b><i>нитки, дублерин, иглы</i></span></div>
+          <div class="opt"><span class="t"><b>Логистика</b><i>закупка и доставка ткани, отправка готового</i></span></div>
+          <div class="opt"><span class="t"><b>Работа</b><i>раскрой, пошив, примерки</i></span></div>
+          <div class="opt"><span class="t"><b>Срочность</b><i>надбавка за срок</i></span></div>
+          <div class="opt"><span class="t"><b>Другое</b><i>всё, что не подошло выше</i></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:36px">
+    <div class="col">
+      <div class="cap">3 · Монитор: строка в одну линию, список — под кнопкой</div>
+      <div class="capS" style="max-width:880px">На широком экране места хватает: категория, описание и сумма стоят в одну линию, как в настоящей смете. Список категорий раскрывается прямо под нажатой кнопкой.</div>
+      <div class="desk">
+        <div class="desk-in">
+          <div class="side"><div>Главная</div><div class="on">Заявки</div><div>Портфолио</div><div>Чаты</div><div>Профиль</div></div>
+          <div class="main">
+            <div class="title">Заказ №1037</div>
+            <div class="ctx"><span class="dot"></span>В работе · Тест Клиент</div>
+            <div class="d-est">
+              <div class="est-h"><p class="label">Смета</p><span class="meta">клиент увидит строками</span></div>
+              <div class="d-r"><span class="kind">Ткань <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6663" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span><span class="desc">Шёлк плотный, 3,5 м</span><span class="amt">8 500</span><span class="x">✕</span></div>
+              <div class="d-r"><span class="kind on">Фурнитура <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg></span><span class="desc">Потайная молния, подклад</span><span class="amt">1 200</span><span class="x">✕</span></div>
+              <div class="d-r"><span class="kind">Работа <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6663" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span><span class="desc ph-t">раскрой, пошив, примерки</span><span class="amt">14 300</span><span class="x">✕</span></div>
+              <div class="addr"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Добавить строку</div>
+              <div class="tot"><b>Итого</b><span>24 000 ₽</span></div>
+              <div class="d-actions"><div class="btn">Отправить смету</div><div class="ghost">Отмена</div></div>
+
+              <div class="menu">
+                <div class="opt"><span class="t"><b>Ткань</b><i>шерсть, шёлк, лён — с метражом</i></span></div>
+                <div class="opt sel"><span class="t"><b>Фурнитура</b><i>пуговицы, молния, подклад</i></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg></div>
+                <div class="opt"><span class="t"><b>Расходники</b><i>нитки, дублерин, иглы</i></span></div>
+                <div class="opt"><span class="t"><b>Логистика</b><i>доставка ткани, отправка</i></span></div>
+                <div class="opt"><span class="t"><b>Работа</b><i>раскрой, пошив, примерки</i></span></div>
+                <div class="opt"><span class="t"><b>Срочность</b><i>надбавка за срок</i></span></div>
+                <div class="opt"><span class="t"><b>Другое</b><i>всё, что не подошло выше</i></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,249 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Макет: проверка документов мастера</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --ink:#141210; --muted:#6B6663; --faint:#948E89;
+    --line:#DCD6CF; --lineSoft:#EAE5DF; --sand:#F1EADD; --supplies:#EAE4DC;
+    --brand:#9F232D; --bg:#FFFFFF; --bgSoft:#F7F4F1; --ok:#2F7D4F; --okSoft:#EEF6F0; --warn:#A8650A;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Onest',system-ui,sans-serif;background:#8E8880;color:var(--ink);-webkit-font-smoothing:antialiased}
+  .stage{max-width:1740px;margin:0 auto;padding:28px 20px 60px}
+  .note{color:#fff;font-size:17px;font-weight:600;margin:0 0 6px}
+  .noteP{color:#EDE8E2;font-size:13px;margin:0 0 18px;max-width:1100px;line-height:1.55}
+  .row{display:flex;gap:30px;flex-wrap:wrap;align-items:flex-start}
+  .col{display:flex;flex-direction:column;gap:10px;width:393px}
+  .cap{color:#fff;font-size:14px;font-weight:600}
+  .capS{color:#EDE8E2;font-size:12.5px;line-height:1.5;min-height:56px}
+
+  .ph{width:393px;height:852px;background:var(--bg);border-radius:30px;border:8px solid #2A2724;overflow:hidden;position:relative;display:flex;flex-direction:column}
+  .scroll{flex:1;overflow:hidden;padding:0 16px}
+  .head{display:flex;align-items:center;gap:12px;padding:52px 16px 6px}
+  .back{width:36px;height:36px;border-radius:999px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:none}
+  .title{font-size:24px;font-weight:600;letter-spacing:-.8px}
+  .sub{font-size:13.5px;color:var(--muted);line-height:1.45;margin:4px 0 18px}
+  .label{font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--faint);margin:18px 0 8px}
+  .meta{font-size:13px;color:var(--muted);line-height:1.45}
+  .faint{font-size:12px;color:var(--faint);line-height:1.5}
+
+  .opt{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
+  .opt.on{border:1.5px solid var(--ink);padding:13.5px}
+  .radio{width:20px;height:20px;border-radius:99px;border:1.5px solid var(--line);flex:none;margin-top:1px}
+  .opt.on .radio{border:6px solid var(--ink)}
+  .opt b{font-size:15px;font-weight:500;display:block}
+  .opt span{font-size:12.5px;color:var(--muted);display:block;margin-top:2px;line-height:1.4}
+  .tag{display:inline-block;font-size:11px;font-weight:500;padding:2px 8px;border-radius:99px;background:var(--bgSoft);color:var(--muted);margin-top:6px}
+
+  .field{border:1px solid var(--ink);border-radius:12px;padding:12px 14px;font-size:17px;letter-spacing:1px;font-variant-numeric:tabular-nums}
+  .fl{font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--faint);margin:0 0 6px}
+  .found{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:14px}
+  .found .ok{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ok);font-weight:500}
+  .found b{display:block;font-size:16px;font-weight:600;margin:6px 0 2px}
+  .kv{display:flex;justify-content:space-between;font-size:13px;padding:7px 0;border-top:1px solid var(--lineSoft);color:var(--muted)}
+  .kv i{font-style:normal;color:var(--ink);text-align:right;margin-left:16px}
+  .kv{gap:12px}
+  .kv > :first-child{white-space:nowrap}
+  .q{font-size:14px;font-weight:500;margin:16px 0 8px}
+
+  .dock{border-top:1px solid var(--lineSoft);padding:12px 16px 26px;background:#fff}
+  .btn{height:46px;border-radius:12px;background:var(--brand);color:#fff;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center}
+  .btn.off{opacity:.45}
+  .ghost{height:46px;border-radius:12px;border:1px solid var(--line);font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:center}
+  .dock .faint{text-align:center;margin-top:8px}
+
+  .shots{display:flex;gap:10px}
+  .shot{flex:1;height:150px;border-radius:14px;border:1px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:10px}
+  .shot.done{border:none;background:linear-gradient(135deg,#D9CFC2,#EAE4DC);position:relative}
+  .shot.done:after{content:'';position:absolute;right:8px;top:8px;width:22px;height:22px;border-radius:99px;background:var(--ink)}
+  .shot b{font-size:13px;font-weight:500}
+  .shot span{font-size:11.5px;color:var(--faint);line-height:1.35}
+  .ico{width:34px;height:34px;border-radius:10px;background:var(--bgSoft);display:flex;align-items:center;justify-content:center}
+  .safe{display:flex;gap:10px;background:var(--bgSoft);border-radius:12px;padding:12px;margin-top:14px}
+  .safe p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.45}
+  .safe b{color:var(--ink);font-weight:500}
+  .check{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:12.5px;color:var(--muted);line-height:1.45}
+  .box{width:20px;height:20px;border-radius:6px;background:var(--ink);flex:none;display:flex;align-items:center;justify-content:center}
+
+  .state{display:flex;flex-direction:column;align-items:center;text-align:center;padding:26px 10px 10px}
+  .ring{width:64px;height:64px;border-radius:99px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+  .state h3{margin:0 0 6px;font-size:19px;font-weight:600;letter-spacing:-.3px}
+  .steps{margin-top:18px;border:1px solid var(--line);border-radius:14px;padding:4px 14px}
+  .st{display:flex;gap:10px;align-items:center;padding:11px 0;font-size:13.5px}
+  .st + .st{border-top:1px solid var(--lineSoft)}
+  .dot{width:8px;height:8px;border-radius:9px;background:var(--line);flex:none}
+  .dot.ok{background:var(--ok)} .dot.wait{background:var(--warn)}
+
+  .step{display:flex;gap:12px;align-items:center;padding:13px 14px;border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
+  .step b{font-size:14.5px;font-weight:500;display:block}
+  .step span{font-size:12.5px;color:var(--muted);display:block;margin-top:1px}
+  .num{width:26px;height:26px;border-radius:99px;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:600;color:var(--muted);flex:none;line-height:1;text-align:center}
+  .num.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+  .gesture{display:flex;gap:14px;align-items:center;border:1.5px solid var(--ink);border-radius:14px;padding:16px;margin-top:6px}
+  .gesture b{font-size:16px;font-weight:600;display:block}
+  .gesture span{font-size:12.5px;color:var(--muted);display:block;margin-top:3px;line-height:1.4}
+  .g-ic{width:52px;height:52px;border-radius:14px;background:var(--bgSoft);display:flex;align-items:center;justify-content:center;flex:none}
+  .todo{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .todo b{font-size:14px;font-weight:500;display:block}
+  .todo span{font-size:12.5px;color:var(--muted)}
+
+  /* карточка мастера в каталоге */
+  .mcard{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+  .mrow{display:flex;gap:12px;align-items:center}
+  .ava{width:46px;height:46px;border-radius:99px;background:#E6D9C6;color:#6E5A3E;font-weight:600;font-size:18px;display:flex;align-items:center;justify-content:center;flex:none}
+  .badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ok);font-weight:500;margin-top:3px}
+  .pics{display:flex;gap:6px;margin-top:12px}
+  .pics i{flex:1;height:86px;border-radius:10px;background:linear-gradient(135deg,#D9CFC2,#EFE9E2)}
+
+  /* монитор — модерация */
+  .desk{width:1080px;background:#fff;border-radius:14px;border:8px solid #2A2724;overflow:hidden}
+  .desk-in{display:flex;min-height:420px}
+  .side{width:210px;border-right:1px solid var(--lineSoft);padding:26px 14px;flex:none}
+  .side div{font-size:13.5px;color:var(--muted);padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between}
+  .side .on{background:var(--bgSoft);color:var(--ink);font-weight:500}
+  .side .n{font-size:12px;background:var(--brand);color:#fff;border-radius:99px;padding:0 7px}
+  .main{flex:1;padding:30px 40px}
+  .main .title{font-size:26px}
+  .case{display:flex;gap:24px;margin-top:20px;border:1px solid var(--line);border-radius:14px;padding:20px}
+  .case .pp{display:flex;gap:12px}
+  .case .pp i{width:200px;height:160px;border-radius:12px;background:linear-gradient(135deg,#D9CFC2,#EFE9E2);display:block}
+  .case .info{flex:1;min-width:0}
+  .case .info b{font-size:17px;font-weight:600}
+  .acts{display:flex;gap:8px;margin-top:16px}
+  .acts .btn{flex:1}
+  .acts .ghost{flex:1}
+</style>
+</head>
+<body>
+<div class="stage">
+  <p class="note">Проверка документов мастера</p>
+  <p class="noteP">Без банков (T-ID и Сбер ID подключим позже). Каждый мастер присылает разворот паспорта и живое селфи с паспортом — только камерой, со случайным жестом, который выдаёт приложение: так не пройдёт ни чужое фото из интернета, ни картинка, сделанная заранее. Самозанятые, ИП и ателье ещё вводят ИНН — площадка сама сверяет его с налоговой, а модератор видит рядом имя из реестра и имя в паспорте: чужой ИНН не пройдёт. <b style="color:#fff">В каталоге мастер появляется только после одобрения</b>, а войти, заполнить карточку и портфолио можно сразу. Фото удаляются сразу после решения. Клиентов не проверяем.</p>
+
+  <div class="row">
+    <!-- 1 -->
+    <div class="col">
+      <div class="cap">1 · Кто вы</div>
+      <div class="capS">Раздел в кабинете мастера. Четыре варианта с пояснением, что понадобится. Выбор — строками, а не полем для ввода.</div>
+      <div class="ph">
+        <div class="head"><div class="back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></div><div class="title">Проверка документов</div></div>
+        <div class="scroll">
+          <p class="sub">Пока проверка не пройдена, вас не видно в каталоге. Карточку и портфолио можно заполнять уже сейчас.</p>
+          <div class="opt on"><div class="radio"></div><div><b>Самозанятый</b><span>ИНН — проверим статус в налоговой. И фото паспорта с селфи</span><em class="tag">до 1 дня</em></div></div>
+          <div class="opt"><div class="radio"></div><div><b>Индивидуальный предприниматель</b><span>ИНН — сверим с реестром ИП. И фото паспорта с селфи</span><em class="tag">до 1 дня</em></div></div>
+          <div class="opt"><div class="radio"></div><div><b>Ателье (ООО)</b><span>ИНН организации — сверим с реестром. И паспорт руководителя</span><em class="tag">до 1 дня</em></div></div>
+          <div class="opt"><div class="radio"></div><div><b>Частный мастер</b><span>Без статуса — только фото паспорта и селфи</span><em class="tag">до 1 дня</em></div></div>
+        </div>
+        <div class="dock"><div class="btn">Дальше</div></div>
+      </div>
+    </div>
+
+    <!-- 2 -->
+    <div class="col">
+      <div class="cap">2 · ИНН → нашли в реестре</div>
+      <div class="capS">Ввели 12 цифр — сразу видно, что нашлось. Имя из реестра модератор потом сверит с паспортом — поэтому ИНН, найденный в интернете, ничего не даст.</div>
+      <div class="ph">
+        <div class="head"><div class="back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></div><div class="title">ИП</div></div>
+        <div class="scroll">
+          <p class="sub">Сверим ИНН с открытым реестром налоговой. Номер клиентам не показываем.</p>
+          <p class="fl">ИНН</p>
+          <div class="field">7703 1234 5678</div>
+          <div class="found">
+            <div class="ok"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2F7D4F" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Найден в реестре ИП</div>
+            <b>ИП Смирнова Анна Сергеевна</b>
+            <div class="kv">Статус<i>действует</i></div>
+            <div class="kv">Зарегистрирован<i>12 марта 2021</i></div>
+            <div class="kv">ОГРНИП<i>321774600123456</i></div>
+          </div>
+          <p class="q">Это вы?</p>
+          <p class="faint">Дальше — фото паспорта и селфи. Модератор сверит имя в паспорте с именем в реестре.</p>
+        </div>
+        <div class="dock"><div class="btn">Да, это я — дальше</div><p class="faint">Не я — проверить другой ИНН</p></div>
+      </div>
+    </div>
+
+    <!-- 3 -->
+    <div class="col">
+      <div class="cap">3 · Паспорт и живое селфи</div>
+      <div class="capS">Снимать только камерой, из галереи — нельзя. На селфи — жест, который приложение выдало прямо сейчас: заранее сделанное фото или картинка из нейросети его не угадает.</div>
+      <div class="ph">
+        <div class="head"><div class="back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></div><div class="title">Фото и селфи</div></div>
+        <div class="scroll">
+          <p class="sub">Модератор сверит лицо и имя. Обычно — в течение дня.</p>
+          <div class="step on"><span class="num ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span><div><b>Разворот с фото</b><span>снято камерой · 14:18</span></div></div>
+          <div class="step"><span class="num">2</span><div><b>Селфи с паспортом</b><span>лицо и разворот в одном кадре</span></div></div>
+          <div class="gesture">
+            <div class="g-ic"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="1.8"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v6"/><path d="M12 10V4a1.5 1.5 0 0 1 3 0v7"/><path d="M15 10.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.5 13a1.5 1.5 0 0 1 2.5-1.7L9 14"/></svg></div>
+            <div><b>Покажите три пальца</b><span>рядом с лицом — так мы поймём, что снимок сделан сейчас</span></div>
+          </div>
+          <div class="safe">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2" style="flex:none;margin-top:1px"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <p><b>Фото видит только модератор.</b> Сразу после решения удаляем — остаётся только отметка «проверено».</p>
+          </div>
+          <div class="check"><span class="box"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span><span>Согласен на обработку паспортных данных для проверки — <u>подробнее</u></span></div>
+        </div>
+        <div class="dock"><div class="btn">Открыть камеру</div></div>
+      </div>
+    </div>
+
+    <!-- 4 -->
+    <div class="col">
+      <div class="cap">4 · На проверке → вас видно в каталоге</div>
+      <div class="capS">Пока модератор смотрит — понятно, что дальше и что можно делать. Отказ приходит с причиной и кнопкой «Переснять». После одобрения карточка появляется в каталоге с отметкой.</div>
+      <div class="ph">
+        <div class="head"><div class="back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#141210" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></div><div class="title">Проверка документов</div></div>
+        <div class="scroll">
+          <div class="state">
+            <div class="ring" style="background:var(--sand)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#A8650A" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+            <h3>На проверке</h3>
+            <p class="meta">Отправлено сегодня в 14:20 · обычно до 1 дня</p>
+          </div>
+          <div class="steps">
+            <div class="st"><span class="dot ok"></span>ИНН найден в реестре ИП</div>
+            <div class="st"><span class="dot ok"></span>Фото и селфи получены</div>
+            <div class="st"><span class="dot wait"></span>Модератор сверяет имя и лицо</div>
+            <div class="st"><span class="dot"></span>Карточка появится в каталоге</div>
+          </div>
+          <p class="label">Пока ждёте</p>
+          <div class="todo"><b>Карточка заполнена на 86%</b><span>Осталось: фото профиля</span></div>
+          <p class="label">После одобрения в каталоге</p>
+          <div class="mcard">
+            <div class="mrow"><div class="ava">А</div><div><b style="font-size:15.5px;font-weight:600">Анна Смирнова</b><div class="badge"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2F7D4F" stroke-width="2.4"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Документы проверены · ИП</div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:36px">
+    <div class="col" style="width:auto">
+      <div class="cap">5 · Модерация (администратор, монитор)</div>
+      <div class="capS" style="max-width:1080px;min-height:0">Новая вкладка в разделе модерации. Два снимка, жест, который был выдан, и имя из налогового реестра — рядом. Модератор проверяет три вещи: жест на селфи тот, лицо совпадает с паспортом, имя в паспорте совпадает с реестром. «Одобрить» — мастер появляется в каталоге, фото удаляются. «Отклонить» — причина из списка («Жест не тот», «Имя не совпадает с ИП», «Фото нечёткое»), мастер переснимает; фото тоже удаляются.</div>
+      <div class="desk">
+        <div class="desk-in">
+          <div class="side"><div>Жалобы</div><div>Поддержка</div><div class="on">Документы <span class="n">2</span></div></div>
+          <div class="main">
+            <div class="title">Документы на проверке</div>
+            <p class="meta" style="margin:4px 0 0">2 заявки · фото удаляются сразу после решения</p>
+            <div class="case">
+              <div class="pp"><i></i><i></i></div>
+              <div class="info">
+                <b>Анна Смирнова</b>
+                <p class="meta" style="margin:4px 0 12px">ИП · Москва · отправлено сегодня в 14:20</p>
+                <div class="kv">Жест на селфи<i>три пальца</i></div>
+                <div class="kv"><span>Реестр ИП</span><i>Смирнова Анна Сергеевна · действует</i></div>
+                <div class="kv">Имя в профиле<i>Анна Смирнова</i></div>
+                <div class="kv">Снято камерой<i>да, 14:18 и 14:19</i></div>
+                <div class="acts"><div class="btn">Одобрить</div><div class="ghost">Отклонить…</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
