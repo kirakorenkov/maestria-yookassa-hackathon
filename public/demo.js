@@ -17,6 +17,9 @@ const chatError = get('chat-error');
 const messageForm = get('message-form');
 const messageInput = get('client-message');
 const analyzeMessage = get('analyze-message');
+const chatFeedback = get('chat-feedback');
+const suggestConsent = get('suggest-consent');
+const chatNext = get('chat-next');
 const fileInput = get('attachment-file');
 const fileLabel = get('attachment-name');
 const fileError = get('attachment-error');
@@ -474,6 +477,18 @@ function render(state) {
   reset.textContent = payment || refund ? 'Сбросить разбор' : 'Начать заново';
   get('test-cards').hidden = !canPay || rehearsal;
   get('decline-card').hidden = order.key !== 'declined';
+  const chatReady = !paid && !payment && last?.reason === 'agreed';
+  const needsConsent = !paid && !payment && last?.paymentApprovalBlocked;
+  chatFeedback.dataset.ready = String(chatReady);
+  chatFeedback.textContent = chatReady ? 'Цена подтверждена. ' +
+    (action.hidden ? 'Для создания ссылки нужен тестовый магазин.' : 'Можно создать ссылку на ' + total + '.') :
+    needsConsent ? 'Напишите в чате «Подтверждаю смету на ' + total + '» после согласия клиента.' : '';
+  chatFeedback.hidden = !chatFeedback.textContent || !chatError.hidden;
+  suggestConsent.hidden = !needsConsent;
+  suggestConsent.disabled = busy;
+  chatNext.hidden = !chatReady || action.hidden;
+  chatNext.disabled = busy;
+  analyzeMessage.hidden = !chatNext.hidden && !messageInput.value.trim();
 }
 
 function apiPath(key) {
@@ -595,13 +610,26 @@ for (const button of document.querySelectorAll('[data-checkout]')) {
     void submit('simulate_checkout', { outcome: button.dataset.checkout });
   });
 }
+suggestConsent.addEventListener('click', () => {
+  messageInput.value = 'Подтверждаю смету на ' + amount.format(current.order.estimate.total) + '.';
+  analyzeMessage.disabled = false;
+  messageInput.focus();
+});
+chatNext.addEventListener('click', () => {
+  chat.close();
+  action.focus();
+});
 messageInput.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     if (!analyzeMessage.disabled) messageForm.requestSubmit();
   }
 });
-messageInput.addEventListener('input', () => { analyzeMessage.disabled = busy || !messageInput.value.trim(); });
+messageInput.addEventListener('input', () => {
+  const hasText = Boolean(messageInput.value.trim());
+  analyzeMessage.disabled = busy || !hasText;
+  analyzeMessage.hidden = !chatNext.hidden && !hasText;
+});
 messageForm.addEventListener('submit', async event => {
   event.preventDefault();
   const text = messageInput.value.trim();
@@ -628,6 +656,7 @@ messageForm.addEventListener('submit', async event => {
     updateFile(null);
     chatScroll.scrollTop = chatScroll.scrollHeight;
     analyzeMessage.disabled = true;
+    analyzeMessage.hidden = !chatNext.hidden;
   }
 });
 extra.addEventListener('click', () => submit('receipt'));
