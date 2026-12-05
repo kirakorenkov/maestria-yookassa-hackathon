@@ -22,6 +22,30 @@ export function YooKassaDemoPayment({ orderId, estimateId }: { orderId: string; 
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState('');
 
+  const [analysis, setAnalysis] = useState<{ summary: string; evidence?: string } | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+
+  async function analyzeChat() {
+    setAnalyzing(true);
+    setAnalysis(null);
+    try {
+      const { data, error } = await supabase.functions.invoke<{
+        kind: 'agreement' | 'condition' | 'none'; evidence: string | null;
+      }>('yookassa-demo', { body: { orderId, estimateId, action: 'analyze' } });
+      if (error || !data) throw new Error();
+      const summary = {
+        agreement: 'Qwen нашла согласие клиента. Сверьте реплику с текущей сметой.',
+        condition: 'Qwen нашла согласие с условием. Проверьте это условие в смете.',
+        none: 'Qwen не нашла явного согласия в последних сообщениях.',
+      }[data.kind];
+      setAnalysis({ summary, evidence: data.evidence ?? undefined });
+    } catch {
+      setAnalysis({ summary: 'Разбор переписки пока недоступен. Попробуйте позже.' });
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
   async function requestPayment(action: 'create' | 'view') {
     if (busy) return;
     setBusy(true);
@@ -63,6 +87,15 @@ export function YooKassaDemoPayment({ orderId, estimateId }: { orderId: string; 
       <Text accessibilityLiveRegion="polite" style={styles.note}>
         {errorText || (payment ? descriptions[payment.status] : 'Для проверки используйте тестовую карту ЮKassa.')}
       </Text>
+      <Pressable disabled={analyzing} style={styles.secondary} onPress={() => void analyzeChat()}>
+        <Text style={styles.secondaryText}>{analyzing ? 'Qwen читает переписку…' : 'Проверить переписку с Qwen'}</Text>
+      </Pressable>
+      {analysis && (
+        <View accessibilityLiveRegion="polite">
+          <Text style={styles.note}>{analysis.summary}</Text>
+          {analysis.evidence && <Text style={styles.note}>«{analysis.evidence}»</Text>}
+        </View>
+      )}
       <View style={styles.actions}>
         {canCreate ? (
           <Pressable style={styles.button} disabled={busy} onPress={() => void requestPayment('create')}>

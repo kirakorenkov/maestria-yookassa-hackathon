@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import {
@@ -319,66 +320,74 @@ export default function PublicHomeScreen() {
             Заголовок называет не отрасль, а причину прийти: человек ищет
             пошив потому, что готовая вещь на него не садится. */}
         <View style={[styles.band, styles.hero]}>
-          <View style={styles.wrap}>
-            <Text style={[styles.h1, wide && styles.h1Wide]}>
-              Сшить по себе, а не по размерной сетке
-            </Text>
-            <Text style={styles.lead}>
-              Портные, швеи и дизайнеры, которые работают по вашим меркам. Выберите мастера,
-              обсудите цену и срок — и заберите вещь, которая сидит.
-            </Text>
+          <View style={[styles.wrap, wide && styles.atelierHeroWide]}>
+            <View style={wide && styles.atelierHeroCopy}>
+              <Text style={[styles.h1, wide && styles.h1Wide]}>
+                Сшить по себе, а не по размерной сетке
+              </Text>
+              <Text style={styles.lead}>
+                Портные, швеи и дизайнеры, которые работают по вашим меркам. Выберите мастера,
+                обсудите цену и срок — и заберите вещь, которая сидит.
+              </Text>
 
-            <View style={[styles.search, !wide && styles.searchNarrow]}>
-              <View style={styles.searchField}>
-                <Search size={17} color={P.faint} strokeWidth={1.8} />
-                <TextInput
-                  style={styles.searchInput}
-                  placeholder="Что нужно сшить?"
-                  placeholderTextColor={P.faint}
-                  value={query}
-                  onChangeText={setQuery}
-                  returnKeyType="search"
-                  onSubmitEditing={() => openCatalog(query.trim() ? { q: query.trim() } : undefined)}
-                />
+              <View style={[styles.search, !wide && styles.searchNarrow]}>
+                <View style={styles.searchField}>
+                  <Search size={17} color={P.faint} strokeWidth={1.8} />
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder="Что нужно сшить?"
+                    placeholderTextColor={P.faint}
+                    value={query}
+                    onChangeText={setQuery}
+                    returnKeyType="search"
+                    onSubmitEditing={() => openCatalog(query.trim() ? { q: query.trim() } : undefined)}
+                  />
+                </View>
+                <Pressable
+                  style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryPressed]}
+                  onPress={() => openCatalog(query.trim() ? { q: query.trim() } : undefined)}
+                >
+                  <Text style={styles.primaryText}>Найти мастера</Text>
+                </Pressable>
               </View>
+
+              <View style={styles.chips}>
+                {QUICK_SERVICES.map((s) => (
+                  <Pressable
+                    key={s}
+                    style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
+                    onPress={() => openCatalog({ service: s })}
+                  >
+                    <Text style={styles.chipText}>{s}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {/* ——— ремонт ———
+                  Пошив покупают раз в сезон, ремонт — постоянно, и это же
+                  самый частый первый заказ: отдать незнакомому мастеру сорок
+                  тысяч за пальто страшно, восемьсот рублей за подшив — нет.
+                  Поэтому строка стоит прямо под первым экраном: человек с
+                  «подшить брюки» не должен продираться через рассказ о пошиве
+                  на заказ, чтобы понять, что здесь есть и это. */}
               <Pressable
-                style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryPressed]}
-                onPress={() => openCatalog(query.trim() ? { q: query.trim() } : undefined)}
+                style={({ pressed }) => [styles.repairRow, pressed && styles.repairPressed]}
+                onPress={() => router.push('/(public)/repair')}
               >
-                <Text style={styles.primaryText}>Найти мастера</Text>
+                <Scissors size={16} color={P.brand} strokeWidth={2} />
+                <Text style={styles.repairText}>
+                  <Text style={styles.repairStrong}>Нужен не пошив, а ремонт? </Text>
+                  Подшить, ушить, заменить молнию — с ценой до заявки
+                </Text>
+                <Text style={styles.repairMore}>→</Text>
               </Pressable>
             </View>
-
-            <View style={styles.chips}>
-              {QUICK_SERVICES.map((s) => (
-                <Pressable
-                  key={s}
-                  style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
-                  onPress={() => openCatalog({ service: s })}
-                >
-                  <Text style={styles.chipText}>{s}</Text>
-                </Pressable>
-              ))}
-            </View>
-
-            {/* ——— ремонт ———
-                Пошив покупают раз в сезон, ремонт — постоянно, и это же
-                самый частый первый заказ: отдать незнакомому мастеру сорок
-                тысяч за пальто страшно, восемьсот рублей за подшив — нет.
-                Поэтому строка стоит прямо под первым экраном: человек с
-                «подшить брюки» не должен продираться через рассказ о пошиве
-                на заказ, чтобы понять, что здесь есть и это. */}
-            <Pressable
-              style={({ pressed }) => [styles.repairRow, pressed && styles.repairPressed]}
-              onPress={() => router.push('/(public)/repair')}
-            >
-              <Scissors size={16} color={P.brand} strokeWidth={2} />
-              <Text style={styles.repairText}>
-                <Text style={styles.repairStrong}>Нужен не пошив, а ремонт? </Text>
-                Подшить, ушить, заменить молнию — с ценой до заявки
-              </Text>
-              <Text style={styles.repairMore}>→</Text>
-            </Pressable>
+            <Image
+              source={require('../../../assets/images/atelier-blazer.webp')}
+              accessibilityLabel="Жакет из проекта ателье Maestria"
+              contentFit="cover"
+              style={[styles.atelierHeroPhoto, wide && styles.atelierHeroPhotoWide]}
+            />
           </View>
         </View>
 
@@ -1173,8 +1182,17 @@ const useStyles = makeStyles(({ P, T }) => ({
   muted: T.meta,
 
   // ——— первый экран ———
-  hero: { paddingTop: Space.xxl + Space.xl },
-  h1: { ...T.h1, fontSize: 34, lineHeight: 38 },
+  hero: { paddingTop: Space.xxl + Space.xl, backgroundColor: P.atelierPaper },
+  atelierHeroWide: { flexDirection: 'row', alignItems: 'center', gap: Space.xl },
+  atelierHeroCopy: { flex: 3, minWidth: 0 },
+  atelierHeroPhoto: { width: '100%', aspectRatio: 1.4, marginTop: Space.xl, borderRadius: Radius.lg },
+  atelierHeroPhotoWide: { width: '38%', aspectRatio: 0.9, marginTop: 0 },
+  h1: {
+    ...T.h1,
+    fontSize: 34,
+    lineHeight: 38,
+    ...(Platform.OS === 'web' && { fontFamily: 'Cormorant Garamond, Georgia, serif', fontWeight: '600' }),
+  },
   h1Wide: { fontSize: 52, lineHeight: 56, letterSpacing: -1.6, maxWidth: 15 * 34 },
   lead: {
     ...T.body,
