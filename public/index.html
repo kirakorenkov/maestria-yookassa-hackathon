@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Заказ М-042 · Maestria</title>
+  <link rel="stylesheet" href="/demo.css">
+  <script type="module" src="/demo.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <span class="wordmark">Maestria</span>
+      <span class="mode">Тестовый заказ</span>
+    </div>
+  </header>
+  <main>
+    <div class="order-title">
+      <div>
+        <p class="meta">Заказ М-042</p>
+        <h1>Пошив платья</h1>
+      </div>
+      <p class="stage" id="stage">Согласование сметы</p>
+    </div>
+    <div class="columns">
+      <section class="conversation" aria-labelledby="conversation-title">
+        <h2 id="conversation-title">Переписка</h2>
+        <ol class="messages" id="messages"></ol>
+      </section>
+      <aside class="details" aria-label="Смета и оплата">
+        <section class="card">
+          <div class="estimate-heading">
+            <h2>Смета</h2>
+            <p class="meta">Версия 2</p>
+          </div>
+          <dl class="estimate">
+            <div><dt>Пошив платья</dt><dd id="estimate-base">18 000 ₽</dd></div>
+            <div><dt>Срочность</dt><dd id="estimate-rush">2 000 ₽</dd></div>
+            <div><dt>Материал</dt><dd id="estimate-fabric">Ткань клиента</dd></div>
+          </dl>
+          <div class="total"><span>Итого</span><strong id="estimate-total">20 000 ₽</strong></div>
+        </section>
+        <section class="card assistant">
+          <h2>Помощник по заказу</h2>
+          <p id="assistant-message" role="status">Помощник проверит, к какой смете относится ответ клиента.</p>
+          <p id="error" class="error" role="alert" hidden></p>
+          <div class="controls">
+            <button type="button" class="primary" id="action" disabled>Проверить договорённость</button>
+            <a class="primary" id="pay" target="_blank" rel="noopener noreferrer" hidden>Открыть тестовую оплату</a>
+            <button type="button" class="secondary" id="check" hidden>Проверить оплату</button>
+          </div>
+          <p id="mcp-call" class="meta call" hidden></p>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
