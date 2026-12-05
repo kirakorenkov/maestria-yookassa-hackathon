@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Maestria — Сценарии</title>
+  <link rel="stylesheet" href="/glass.css">
   <link rel="stylesheet" href="/demo.css">
   <script type="module" src="/demo.js"></script>
 </head>
@@ -13,7 +14,8 @@
   <header class="top">
     <div class="top-inner shell">
       <a class="wordmark" href="/" aria-label="Maestria, сценарии">Maestria</a>
-      <nav class="site-links" aria-label="Основная навигация">
+      <nav class="site-links glass" aria-label="Основная навигация">
+        <a href="/shop">Витрина</a>
         <a id="map-link" href="/">Сценарии</a>
         <a id="summary-link" href="/?view=summary">Сводка заказов</a>
       </nav>
@@ -33,30 +35,30 @@
     </section>
     <section id="summary-view" class="screen" hidden>
       <div class="page-head"><h1>Сводка заказов</h1></div>
-      <dl class="summary-metrics" id="summary-metrics"></dl>
+      <dl class="summary-metrics glass-panel" id="summary-metrics"></dl>
       <p class="summary-empty" id="summary-empty">Сводка заполнится после проверки оплат. <a href="/">Выбрать сценарий</a></p>
-      <ul class="summary-orders" id="summary-orders"></ul>
+      <ul class="summary-orders glass-panel" id="summary-orders"></ul>
     </section>
     <section id="order-view" class="screen" hidden>
       <div class="order-bar">
         <a class="return-link" href="/"><span aria-hidden="true">‹</span> Все сценарии</a>
-        <label class="scenario-switch"><span>Сценарий</span><select id="scenario-picker"></select></label>
+        <label class="scenario-switch"><span>Сценарий</span><select class="glass" id="scenario-picker"></select></label>
       </div>
       <div class="page-head order-head">
         <div><h1 id="order-title">Заказ</h1><p class="meta" id="order-id"></p></div>
         <button type="button" class="quiet" id="reset" hidden>Начать заново</button>
       </div>
       <div class="order-grid">
-        <section class="decision" id="decision" aria-labelledby="stage">
+        <section class="decision glass-panel" id="decision" aria-labelledby="stage">
           <h2 id="stage" class="stage">Согласование сметы</h2>
           <p id="assistant-message" role="status" hidden></p>
           <p id="error" class="error" role="alert" hidden></p>
           <blockquote class="draft" id="draft" hidden></blockquote>
           <div class="controls">
-            <button type="button" class="primary" id="action" disabled>Проверить переписку</button>
-            <a class="primary" id="pay" target="_blank" rel="noopener noreferrer" hidden>Открыть ссылку на оплату ↗</a>
-            <button type="button" class="secondary" id="check" hidden>Проверить оплату</button>
-            <button type="button" class="secondary" id="extra" hidden></button>
+            <button type="button" class="primary glass" id="action" disabled>Проверить переписку</button>
+            <a class="primary glass" id="pay" target="_blank" rel="noopener noreferrer" hidden>Открыть ссылку на оплату ↗</a>
+            <button type="button" class="secondary glass" id="check" hidden>Проверить оплату</button>
+            <button type="button" class="secondary glass" id="extra" hidden></button>
           </div>
           <dl id="decision-amounts" class="decision-amounts" hidden></dl>
           <details class="test-cards" id="test-cards" hidden>
@@ -66,7 +68,7 @@
             <a href="https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing#test-bank-card" target="_blank" rel="noopener noreferrer">Другие карты ЮKassa ↗</a>
           </details>
         </section>
-        <section class="estimate-panel" aria-labelledby="estimate-title">
+        <section class="estimate-panel glass-panel" aria-labelledby="estimate-title">
           <div class="estimate-heading">
             <h2 id="estimate-title">Смета</h2>
             <p class="meta" id="estimate-version"></p>
@@ -75,29 +77,29 @@
           <div class="total"><span>Итого</span><strong id="estimate-total"></strong></div>
         </section>
       </div>
-      <dialog class="confirm-dialog" id="refund-dialog" aria-labelledby="refund-title">
+      <dialog class="confirm-dialog glass-panel" id="refund-dialog" aria-labelledby="refund-title">
         <h2 id="refund-title">Подтвердить тестовый возврат</h2>
         <p id="refund-description"></p>
         <div class="controls">
-          <button type="button" class="primary" id="confirm-refund">Подтвердить возврат</button>
-          <form method="dialog"><button class="secondary" autofocus>Отменить</button></form>
+          <button type="button" class="primary glass" id="confirm-refund">Подтвердить возврат</button>
+          <form method="dialog"><button class="secondary glass" autofocus>Отменить</button></form>
         </div>
       </dialog>
     </section>
   </main>
   <footer class="site-footer shell"><span>Maestria</span><span id="demo-mode">Демо ЮKassa</span></footer>
   <div class="dock" id="order-tools" aria-label="Переписка и действия агента" role="group" hidden>
-    <button class="dock-button" id="agent-button" type="button" data-panel="agent-panel" aria-haspopup="dialog" aria-controls="agent-panel" aria-label="Действия агента">
+    <button class="dock-button glass" id="agent-button" type="button" data-panel="agent-panel" aria-haspopup="dialog" aria-controls="agent-panel" aria-label="Действия агента">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01"/></svg>
     </button>
-    <button class="dock-button chat-button" type="button" id="chat-button" data-panel="chat-panel" aria-haspopup="dialog" aria-controls="chat-panel" aria-label="Чат с клиентом">
+    <button class="dock-button chat-button glass" type="button" id="chat-button" data-panel="chat-panel" aria-haspopup="dialog" aria-controls="chat-panel" aria-label="Чат с клиентом">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2zM7 9h9m-9 4h6"/></svg>
     </button>
   </div>
-  <dialog class="order-drawer" id="chat-panel" aria-labelledby="conversation-title">
+  <dialog class="order-drawer glass-panel" id="chat-panel" aria-labelledby="conversation-title">
     <div class="drawer-head">
       <div><h2 id="conversation-title">Чат с клиентом</h2><p class="meta" data-order-context hidden></p></div>
-      <form method="dialog"><button type="submit" class="icon-close" aria-label="Закрыть чат" autofocus>Закрыть</button></form>
+      <form method="dialog"><button type="submit" class="icon-close glass" aria-label="Закрыть чат" autofocus>Закрыть</button></form>
     </div>
     <div class="drawer-body panel-picker" id="chat-picker" hidden>
       <p>Выберите заказ, чтобы открыть чат.</p>
@@ -108,13 +110,13 @@
       <label for="client-message">Новая реплика клиента</label>
       <textarea id="client-message" rows="2" maxlength="500" required></textarea>
       <p id="chat-error" class="error" role="alert" hidden></p>
-      <button type="submit" class="primary" id="analyze-message" disabled>Разобрать реплику</button>
+      <button type="submit" class="primary glass" id="analyze-message" disabled>Разобрать реплику</button>
     </form>
   </dialog>
-  <dialog class="order-drawer" id="agent-panel" aria-labelledby="history-title">
+  <dialog class="order-drawer glass-panel" id="agent-panel" aria-labelledby="history-title">
     <div class="drawer-head">
       <div><h2 id="history-title">Действия агента</h2><p class="meta" data-order-context hidden></p></div>
-      <form method="dialog"><button type="submit" class="icon-close" aria-label="Закрыть журнал" autofocus>Закрыть</button></form>
+      <form method="dialog"><button type="submit" class="icon-close glass" aria-label="Закрыть журнал" autofocus>Закрыть</button></form>
     </div>
     <div class="drawer-body panel-picker" id="agent-picker" hidden>
       <p>Выберите заказ, чтобы посмотреть действия агента.</p>

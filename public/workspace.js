@@ -96,18 +96,18 @@ function jacketScene() {
 }
 
 function jacketFeature(scenario) {
-  const feature = element('article', '', 'jacket-feature');
+  const feature = element('article', '', 'jacket-feature glass-panel');
   const copy = element('div', '', 'jacket-copy');
   const prices = element('dl', '', 'jacket-prices');
   prices.append(priceItem('Согласовано', scenario.previousTotal), priceItem('Новая цена', scenario.total));
   copy.append(element('h2', 'Смета на жакет выросла'), prices, element('p', 'Ждём согласия клиента.'),
-    orderLink(scenario, 'Открыть заказ на жакет', 'primary'));
+    orderLink(scenario, 'Открыть заказ на жакет', 'primary glass'));
   feature.append(copy, jacketScene());
   return feature;
 }
 
 function refundFeature(scenario) {
-  const feature = element('article', '', 'refund-feature');
+  const feature = element('article', '', 'refund-feature glass-panel');
   const material = element('img', '', 'refund-material');
   material.src = '/atelier-materials.webp';
   material.alt = '';
@@ -117,7 +117,7 @@ function refundFeature(scenario) {
   prices.append(priceItem('Оплачено', scenario.total), priceItem('Останется за пошив', scenario.total - scenario.refundTotal));
   feature.append(element('h2', scenario.label), element('p', 'После оплаты', 'refund-phase'),
     element('p', amount.format(scenario.refundTotal), 'refund-amount'), element('p', 'к возврату за срочность', 'refund-note'),
-    prices, orderLink(scenario, 'Открыть сценарий возврата', 'secondary refund-link'), material);
+    prices, orderLink(scenario, 'Открыть сценарий возврата', 'secondary glass refund-link'), material);
   return feature;
 }
 
@@ -127,7 +127,7 @@ export function renderMap(state) {
   get('map-highlights').replaceChildren(jacketFeature(jacket), refundFeature(refund));
   const remaining = state.scenarios.filter(scenario => scenario !== jacket && scenario !== refund);
   const phases = state.phases.filter(phase => remaining.some(scenario => scenario.phase === phase)).map(phase => {
-    const section = element('section', '', 'scenario-group');
+    const section = element('section', '', 'scenario-group glass-panel');
     const list = element('ul');
     for (const scenario of remaining.filter(item => item.phase === phase)) {
       const row = element('li');

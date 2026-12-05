@@ -379,7 +379,8 @@ function render(state) {
   check.hidden = (!awaiting && !reconcilePayment) || !canRunAction('check');
   check.disabled = busy;
   check.dataset.busy = String(busy && action.hidden);
-  check.className = canPay ? 'secondary' : 'primary';
+  check.classList.toggle('secondary', canPay);
+  check.classList.toggle('primary', !canPay);
   check.textContent = busy ? 'Проверяем…' : 'Проверить оплату';
   reset.hidden = !journal.length || !canRestart;
   reset.disabled = busy;
