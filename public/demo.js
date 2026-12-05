@@ -23,29 +23,34 @@ let paymentCapabilities;
 let capabilitiesLoading = false;
 let capabilitiesError = false;
 
-const themePreference = matchMedia('(prefers-color-scheme: dark)');
-const themeButton = get('theme-button');
-let chosenTheme;
-try { chosenTheme = localStorage.getItem('maestria-theme'); } catch { /* Storage is optional. */ }
-function renderTheme() {
-  const dark = chosenTheme ? chosenTheme === 'dark' : themePreference.matches;
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  themeButton.setAttribute('aria-pressed', String(dark));
-}
-themeButton.addEventListener('click', () => {
-  chosenTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  try { localStorage.setItem('maestria-theme', chosenTheme); } catch { /* The theme still works for this page. */ }
-  renderTheme();
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const content = get('content');
+let leavingPage;
+
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href]');
+  if (!link || link.target || link.hasAttribute('download') || leavingPage || reduceMotion.matches ||
+      event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+      link.origin !== location.origin || link.pathname !== location.pathname || link.hash || link.href === location.href) return;
+  event.preventDefault();
+  leavingPage = content.animate([{ opacity: 1 }, { opacity: .14, transform: 'translateY(-6px)' }],
+    { duration: 115, easing: 'ease-in', fill: 'forwards' });
+  leavingPage.onfinish = () => location.assign(link.href);
 });
-themePreference.addEventListener('change', renderTheme);
-renderTheme();
+
+window.addEventListener('pageshow', event => {
+  if (event.persisted) {
+    leavingPage?.cancel();
+    leavingPage = undefined;
+  }
+});
 
 function openPanel(panel, focusInput = false) {
   if (panel.open) return;
   panel.showModal();
   if (panel !== chat) return;
   const evidence = chatScroll.querySelector('.evidence');
-  chatScroll.scrollTop = evidence ? evidence.getBoundingClientRect().top - chatScroll.getBoundingClientRect().top - 16 : chatScroll.scrollHeight;
+  chatScroll.scrollTop = evidence ? chatScroll.scrollTop + evidence.getBoundingClientRect().top - chatScroll.getBoundingClientRect().top - 16 : chatScroll.scrollHeight;
   if (focusInput) messageInput.focus();
 }
 
@@ -164,7 +169,7 @@ function renderJournal(events, lines) {
   const journal = get('journal');
   const expanded = new Set([...journal.querySelectorAll('details[open]')].map(row => row.dataset.event));
   get('empty-log').hidden = events.length > 0;
-  get('agent-dot').hidden = events.length === 0;
+  get('agent-button').classList.toggle('has-events', events.length > 0);
   journal.replaceChildren(...events.map((event, index) => {
     const row = document.createElement('li');
     const details = document.createElement('details');
@@ -180,8 +185,13 @@ function renderJournal(events, lines) {
     name.textContent = event.tool;
     const label = event.tool === 'get_receipts' && event.result === 'pending' ? 'Чек обрабатывается' :
       event.tool === 'Qwen' && event.result === 'refund_review' ? 'Возврат не предложен' : results[event.result] ?? event.result;
-    result.append(name, ' · ' + label + ' · ' +
-      (event.ms / 1000).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' с');
+    result.className = 'event-result';
+    const status = document.createElement('span');
+    status.textContent = label;
+    const duration = document.createElement('span');
+    duration.className = 'event-duration';
+    duration.textContent = (event.ms / 1000).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '\u00a0с';
+    result.append(name, status, duration);
     body.className = 'event-detail';
     if (evidence) {
       const quote = document.createElement('p');
@@ -210,7 +220,7 @@ function render(state) {
   renderJournal(journal, [...order.chat, ...(order.afterPayment ?? [])]);
   get('order-id').textContent = 'Заказ ' + order.id;
   get('order-title').textContent = order.title;
-  document.title = order.title + ' · Maestria';
+  document.title = order.title + ' — Maestria';
   get('estimate-version').textContent = 'Версия ' + order.estimate.version;
   get('estimate-total').textContent = amount.format(order.estimate.total);
   get('estimate').replaceChildren(...order.estimate.items.map(([label, value]) => {
@@ -261,8 +271,16 @@ function render(state) {
     stale ? 'Ждём подтверждения ' + total : last?.reason === 'agreed' ? 'Цена подтверждена' :
     last ? 'Подтверждение сметы' : 'Проверьте смету';
   if (stage.textContent !== nextStage) {
-    stage.textContent = nextStage;
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const totalStart = nextStage.search(/\d[\d\s]*₽/);
+    if (totalStart < 0) {
+      stage.textContent = nextStage;
+    } else {
+      const sum = document.createElement('span');
+      sum.className = 'stage-amount';
+      sum.textContent = nextStage.slice(totalStart);
+      stage.replaceChildren(nextStage.slice(0, totalStart), sum);
+    }
+    if (!reduceMotion.matches) {
       stage.getAnimations().forEach(animation => animation.cancel());
       stage.animate([{ opacity: .52, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
         { duration: 230, easing: 'cubic-bezier(.2, .75, .25, 1)' });
@@ -394,6 +412,7 @@ async function submit(intent, details = {}) {
 
 async function loadScenario(key) {
   if (busy || (key && key === current?.order.key)) return;
+  const previousKey = current?.order.key;
   busy = true;
   error.hidden = true;
   if (current) render(current);
@@ -414,7 +433,13 @@ async function loadScenario(key) {
     error.hidden = false;
   } finally {
     busy = false;
-    if (current) render(current);
+    if (current) {
+      render(current);
+      if (previousKey && current.order.key !== previousKey && !reduceMotion.matches) {
+        get('order-title').animate([{ opacity: .46, transform: 'translateX(6px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 250, easing: 'cubic-bezier(.2, .75, .25, 1)' });
+      }
+    }
   }
 }
 
@@ -473,7 +498,7 @@ if (params.has('case')) {
     const data = await response.json();
     get('demo-mode').textContent = data.paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
     if (summary) {
-      document.title = 'Сводка заказов · Maestria';
+      document.title = 'Сводка заказов — Maestria';
       renderSummary(data);
     }
     else renderMap(data);

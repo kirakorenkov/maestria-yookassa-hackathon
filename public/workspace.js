@@ -36,8 +36,8 @@ function element(tag, text, className) {
 
 const cases = {
   'old-estimate': ['Смета выросла на 3\u00a0000\u00a0₽', 'Ждём согласия на новую цену.'],
-  'paid-receipt': ['Оплата и чек', 'Сверяем платёж на 2 500 ₽.'],
-  'partial-refund': ['Частичный возврат', '1 500 ₽ за срочность к возврату.'],
+  'paid-receipt': ['Оплата и чек', 'Сверяем платёж на 2\u00a0500\u00a0₽.'],
+  'partial-refund': ['Частичный возврат', '1\u00a0500\u00a0₽ за срочность к возврату.'],
   condition: ['Условное согласие', 'Нужно уточнить условие клиента.'],
   'no-reply': ['Клиент молчит', 'Готовим напоминание.'],
   declined: ['Оплата не прошла', 'Проверяем прежнюю ссылку.'],
@@ -47,10 +47,16 @@ function cardLink(scenario, featured) {
   const [title, description] = cases[scenario.key] ?? [scenario.label, scenario.description];
   const link = element('a', '', featured ? 'journey-card featured' : 'journey-card compact');
   link.href = '/?case=' + encodeURIComponent(scenario.key);
-  const context = featured ? `${scenario.id} · ${scenario.title}` : scenario.phase;
+  const context = featured ? scenario.title : scenario.phase;
   link.append(element('span', context, 'case-context'), element('h3', title), element('p', description));
-  const arrow = element('span', '↗', 'case-arrow');
+  const arrow = element('span', '', 'case-arrow');
   arrow.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  svg.setAttribute('viewBox', '0 0 20 20');
+  path.setAttribute('d', 'M5.5 14.5l9-9m-6 0h6v6');
+  svg.append(path);
+  arrow.append(svg);
   link.append(arrow);
   return link;
 }
