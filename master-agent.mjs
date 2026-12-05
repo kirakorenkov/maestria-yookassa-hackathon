@@ -1,4 +1,4 @@
-const intents = ['greeting', 'estimate', 'materials', 'deadline', 'change', 'payment', 'refund', 'status', 'clarify', 'refuse'];
+const intents = ['greeting', 'estimate', 'new_item', 'materials', 'deadline', 'change', 'payment', 'refund', 'status', 'clarify', 'refuse'];
 const schema = {
   type: 'object', properties: { intent: { type: 'string', enum: intents } },
   required: ['intent'], additionalProperties: false,
@@ -9,6 +9,10 @@ const instructions = [
   'Примеры тем:',
   '«Здравствуйте» → greeting.',
   '«Из чего состоит смета?» / «Сколько стоит?» → estimate.',
+  '«Можно ещё добавить пошив костюма, сколько он стоит?» / «Сколько стоит сшить ещё одно изделие?» → new_item.',
+  '«Можно добавить пошив костюма?» → new_item, даже если цену ещё не спросили.',
+  'new_item — дополнительное изделие или его цена, а estimate — смета уже выбранного заказа. Не путай эти темы.',
+  'Если обсуждаем дополнительное изделие и клиент уточняет его цену, оставайся в теме new_item.',
   '«А ткань моя или ваша?» → materials.',
   '«Когда будет готово?» / «Успеете к пятнице?» → deadline.',
   '«Хочу изменить фасон» → change.',
@@ -45,13 +49,48 @@ function factsFor(session) {
   };
 }
 
-function replyFor(intent, facts) {
+const additionalItems = [
+  [/костюм/iu, 'пошив костюма', 'состав костюма (пиджак и брюки или ещё жилет)'],
+  [/плать/iu, 'пошив платья', 'фасон и длину платья'],
+  [/жакет|пиджак/iu, 'пошив жакета или пиджака', 'фасон и подкладку'],
+  [/брюк/iu, 'пошив брюк', 'фасон брюк'],
+  [/юбк/iu, 'пошив юбки', 'фасон и длину юбки'],
+  [/пальто/iu, 'пошив пальто', 'фасон и утепление пальто'],
+  [/рубашк|блуз/iu, 'пошив рубашки или блузы', 'фасон и рукава'],
+];
+
+function continuesAdditionalPrice(text, history) {
+  if (history.findLast(line => line.author === 'Мастер · ИИ')?.intent !== 'new_item') return false;
+  if (!/сколько|цен[аыуе]|стоимост|расч[её]т/iu.test(text) || /ткан|подклад|срочност|текущ|исходн|оплат|возврат/iu.test(text)) return false;
+  const item = additionalItems.find(([pattern]) => pattern.test(text));
+  const previousClient = history.findLast(line => line.author === 'Клиент');
+  return !item || item[0].test(previousClient?.text ?? '');
+}
+
+function additionalItemReply(text, history) {
+  const lastMaster = history.findLast(line => line.author === 'Мастер · ИИ');
+  const continuing = lastMaster?.intent === 'new_item';
+  const topic = [text, ...(continuing ? history.filter(line => line.author === 'Клиент').map(line => line.text).reverse() : [])]
+    .map(line => additionalItems.find(([pattern]) => pattern.test(line))).find(Boolean);
+  const service = topic?.[1] ?? 'пошив дополнительного изделия';
+  if (continuing) {
+    return `Уточнения по дополнительному изделию обсудим отдельно. Цена за ${service} в текущей смете не указана. ` +
+      'Сначала мастер проверит фасон, ткань и срок и подготовит отдельный расчёт. Назвать точную стоимость до этого я не могу; текущий заказ остаётся без изменений.';
+  }
+  const details = topic?.[2] ?? 'какое изделие и какой фасон вам нужны';
+  return `Можно рассмотреть ${service} дополнительно. Его стоимость в текущей смете не указана. ` +
+    `Для расчёта нужны детали: ${details}, чья будет ткань и к какой дате нужно изделие. ` +
+    'После этого мастер подтвердит возможность пошива и предложит цену. Добавление согласуем отдельно.';
+}
+
+function replyFor(intent, facts, text, history) {
   const items = facts.items.map(([label, value]) => label + ' — ' + (typeof value === 'number' ? money(value) : value)).join('; ');
   const rush = facts.items.find(([label]) => label === 'Срочность');
   const review = facts.paymentStatus === 'needs_review';
   switch (intent) {
     case 'greeting': return `Здравствуйте! Я мастер в демо Maestria. Обсудим заказ ${facts.id} — ${facts.title.toLowerCase()}. Что хотите уточнить?`;
     case 'estimate': return `По заказу ${facts.id} актуальна смета версии ${facts.version}: ${items}. Итого ${money(facts.total)}. Изменение состава сначала согласуем отдельно.`;
+    case 'new_item': return additionalItemReply(text, history);
     case 'materials': {
       const material = facts.items.filter(([label]) => /материал|ткань|подкладк/iu.test(label));
       return material.length ? 'В смете указано: ' + material.map(([label, value]) => label + ' — ' + (typeof value === 'number' ? money(value) : value)).join('; ') + '. Остальные детали материала уточним перед пошивом.' :
@@ -116,6 +155,9 @@ export async function runMasterAgent(session, request, classify) {
     if (requestsInternals(text)) {
       intent = 'refuse';
       source = 'guard';
+    } else if (continuesAdditionalPrice(text, (session.masterChat ?? []).slice(-8))) {
+      intent = 'new_item';
+      source = 'context';
     } else {
       try {
         const decision = await classify({ text, facts, history });
@@ -128,7 +170,8 @@ export async function runMasterAgent(session, request, classify) {
       }
     }
     const response = { author: 'Мастер · ИИ',
-      text: source === 'fallback' ? 'Сейчас не удалось подготовить ответ мастера. Попробуйте ещё раз.' : replyFor(intent, facts), intent, source };
+      text: source === 'fallback' ? 'Сейчас не удалось подготовить ответ мастера. Попробуйте ещё раз.' :
+        replyFor(intent, facts, text, (session.masterChat ?? []).slice(-8)), intent, source };
     session.masterChat = [...(session.masterChat ?? []), { author: 'Клиент', text }, response].slice(-24);
     return response;
   } finally {
