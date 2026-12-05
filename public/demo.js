@@ -1,4 +1,4 @@
-import { amount, orderFacts, renderMap, renderSummary } from './workspace.js';
+import { amount, orderFacts, renderMap, renderPanelChoices, renderSummary } from './workspace.js';
 import { renderStorefront } from './storefront.js';
 
 const get = id => document.getElementById(id);
@@ -14,6 +14,7 @@ const refundDialog = get('refund-dialog');
 const scenarioPicker = get('scenario-picker');
 const chat = get('chat-panel');
 const chatScroll = get('chat-scroll');
+const agentHistory = get('agent-history');
 const chatError = get('chat-error');
 const messageForm = get('message-form');
 const messageInput = get('client-message');
@@ -37,38 +38,49 @@ let capabilitiesLoading = false;
 let capabilitiesError = false;
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const content = get('content');
-let leavingPage;
+let exitMotion;
 
 document.addEventListener('click', event => {
   const link = event.target.closest('a[href]');
-  if (!link || link.target || link.hasAttribute('download') || leavingPage || reduceMotion.matches ||
+  if (!link || link.target || link.hasAttribute('download') || reduceMotion.matches ||
       event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-      link.origin !== location.origin || link.pathname !== location.pathname || link.hash || link.href === location.href) return;
+      link.origin !== location.origin || link.pathname !== location.pathname || link.hash || link.href === location.href ||
+      link.closest('dialog')) return;
   event.preventDefault();
-  leavingPage = content.animate([{ opacity: 1 }, { opacity: .14, transform: 'translateY(-6px)' }],
-    { duration: 115, easing: 'ease-in', fill: 'forwards' });
-  leavingPage.onfinish = () => location.assign(link.href);
+  exitMotion?.cancel();
+  exitMotion = get('content').animate([
+    { opacity: 1, transform: 'none' },
+    { opacity: .3, transform: 'translateY(-8px)' },
+  ], { duration: 135, easing: 'ease-in', fill: 'forwards' });
+  exitMotion.onfinish = () => location.assign(link.href);
 });
 
 window.addEventListener('pageshow', event => {
-  if (event.persisted) {
-    leavingPage?.cancel();
-    leavingPage = undefined;
-  }
+  if (!event.persisted) return;
+  exitMotion?.cancel();
 });
 
-function openPanel(panel, focusInput = false) {
+function openPanel(panel, focusInput = false, trigger) {
   if (panel.open) return;
+  const origin = trigger && !reduceMotion.matches ? trigger.getBoundingClientRect() : null;
   panel.showModal();
-  if (panel !== chat) return;
+  if (origin) {
+    const box = panel.getBoundingClientRect();
+    const x = Math.min(box.width - origin.width, Math.max(0, origin.left - box.left));
+    const y = Math.min(box.height - origin.height, Math.max(0, origin.top - box.top));
+    panel.animate([
+      { clipPath: `inset(${y}px ${box.width - x - origin.width}px ${box.height - y - origin.height}px ${x}px round 999px)` },
+      { clipPath: 'inset(0px round var(--drawer-corner))' },
+    ], { duration: 360, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  }
+  if (panel !== chat || !current) return;
   const evidence = chatScroll.querySelector('.evidence');
   chatScroll.scrollTop = evidence ? chatScroll.scrollTop + evidence.getBoundingClientRect().top - chatScroll.getBoundingClientRect().top - 16 : chatScroll.scrollHeight;
   if (focusInput) messageInput.focus();
 }
 
 for (const trigger of document.querySelectorAll('[data-panel]')) {
-  trigger.addEventListener('click', () => openPanel(get(trigger.dataset.panel)));
+  trigger.addEventListener('click', () => openPanel(get(trigger.dataset.panel), false, trigger));
 }
 
 const actionCapabilities = {
@@ -373,6 +385,10 @@ function render(state) {
   renderJournal(journal, [...order.chat, ...(order.afterPayment ?? [])]);
   get('order-id').textContent = 'Заказ ' + order.id + (fullJourney ? ' · Анна Ветрова' : '');
   get('order-title').textContent = order.title;
+  document.querySelectorAll('[data-order-context]').forEach(label => {
+    label.textContent = order.title + ' (' + order.id + ')';
+    label.hidden = false;
+  });
   document.title = order.title + ' — Maestria';
   get('estimate-version').textContent = 'Версия ' + estimate.version;
   get('estimate-total').textContent = amount.format(estimate.total);
@@ -529,7 +545,8 @@ function render(state) {
   check.hidden = (!awaiting && !reconcilePayment) || !canRunAction('check');
   check.disabled = busy;
   check.dataset.busy = String(busy && action.hidden);
-  check.className = canPay ? 'secondary' : 'primary';
+  check.classList.toggle('secondary', canPay);
+  check.classList.toggle('primary', !canPay);
   check.textContent = busy ? 'Проверяем…' : 'Проверить оплату';
   reset.hidden = fullJourney || !journal.length || !canRestart;
   reset.disabled = busy;
@@ -602,6 +619,7 @@ async function loadScenario(key) {
     if (!current) scenarioPicker.replaceChildren(...data.scenarios.map(scenario => new Option(scenario.label, scenario.key)));
     current = data;
     messageInput.value = '';
+    chatError.hidden = true;
     updateFile(null);
     fileError.hidden = true;
     if (data.paymentsEnabled && !paymentCapabilities && !capabilitiesLoading) void loadCapabilities();
@@ -739,14 +757,22 @@ const params = new URLSearchParams(location.search);
 const view = params.get('view');
 const summary = view === 'summary';
 const map = view === 'scenarios';
-const link = summary ? 'summary-link' : params.get('case') === 'atelier-order' ? 'orders-link' :
-  map || params.has('case') ? 'map-link' : 'catalog-link';
+const link = summary ? 'summary-link' : map || params.has('case') ? 'map-link' : 'catalog-link';
 get(link).setAttribute('aria-current', 'page');
 if (params.has('case')) {
   await loadScenario(params.get('case'));
   if (!current) {
     get('page-error').textContent = error.textContent;
     get('page-error').hidden = false;
+  } else {
+    chatScroll.hidden = false;
+    agentHistory.hidden = false;
+    get('order-tools').hidden = false;
+    const panel = params.get('panel');
+    if (panel === 'chat' || panel === 'agent') {
+      get(`${panel}-button`).focus({ preventScroll: true });
+      openPanel(get(`${panel}-panel`));
+    }
   }
 } else {
   try {
@@ -761,7 +787,11 @@ if (params.has('case')) {
     else if (map) {
       document.title = 'Карта сценариев — Maestria';
       renderMap(data);
+      renderPanelChoices(data.scenarios);
+      get('chat-picker').hidden = false;
+      get('agent-picker').hidden = false;
     } else renderStorefront(view, data);
+    get('order-tools').hidden = !(map || summary);
   } catch {
     get('page-error').textContent = 'Не удалось открыть демо. Обновите страницу.';
     get('page-error').hidden = false;
