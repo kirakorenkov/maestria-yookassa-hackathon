@@ -35,11 +35,24 @@ function element(tag, text, className) {
 }
 
 const cases = {
-  condition: 'Нужно уточнить условие клиента',
-  'no-reply': 'Подготовить напоминание',
-  'paid-receipt': 'Сверить оплату и найти чек',
-  declined: 'Проверить прежнюю ссылку',
+  condition: ['Уточнить условие', 'M4 5h16v11H9l-5 4zm5 5 2 2 4-4'],
+  'no-reply': ['Подготовить напоминание', 'M12 6v6l4 2 M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z'],
+  'paid-receipt': ['Найти чек', 'M6 3l2 2 2-2 2 2 2-2 2 2 2-2v18l-2-2-2 2-2-2-2 2-2-2-2 2zm3 6h6m-6 4h6'],
+  declined: ['Сверить статус платежа', 'M4 10a8 8 0 1 1 2 7M4 5v5h5'],
 };
+
+const chevron = 'm10 6 6 6-6 6';
+
+function linkIcon(pathData, className) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', className);
+  svg.setAttribute('aria-hidden', 'true');
+  path.setAttribute('d', pathData);
+  svg.append(path);
+  return svg;
+}
 
 function orderLink(scenario, label, className, panel) {
   const link = element('a', label, className);
@@ -92,9 +105,11 @@ export function renderMap(state) {
     const list = element('ul');
     for (const scenario of remaining.filter(item => item.phase === phase)) {
       const row = element('li');
-      const link = orderLink(scenario, '', 'scenario-row');
-      link.append(element('strong', scenario.label), element('span', cases[scenario.key] ?? scenario.description, 'row-detail'),
-        element('span', 'Открыть', 'row-action'));
+      const link = orderLink(scenario, '', 'scenario-link');
+      const [description, symbol] = cases[scenario.key] ?? [scenario.description, chevron];
+      const copy = element('div', '', 'scenario-copy');
+      copy.append(element('strong', scenario.label), element('span', description));
+      link.append(linkIcon(symbol, 'scenario-symbol'), copy, linkIcon(chevron, 'link-chevron'));
       row.append(link);
       list.append(row);
     }
@@ -137,8 +152,7 @@ export function renderSummary(summary) {
     const label = element('span', '', 'summary-order-label');
     label.append(element('strong', order.title), element('span', 'Заказ ' + order.id, 'meta'));
     const status = refundLabels[order.refundStatus] ?? paymentLabels[order.paymentStatus] ?? 'Согласование сметы';
-    link.append(label, element('span', status, 'stage'), element('strong', amount.format(order.total)),
-      element('span', 'Открыть', 'row-action'));
+    link.append(label, element('span', status, 'stage'), element('strong', amount.format(order.total)), linkIcon(chevron, 'link-chevron'));
     row.append(link);
     return row;
   }));
