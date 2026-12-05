@@ -91,7 +91,11 @@
         <p class="chat-disclosure meta">Виртуальный мастер · учебный заказ</p>
         <div class="drawer-body" id="chat-scroll"><ol class="messages" id="messages"></ol></div>
         <form class="message-form" id="message-form" hidden>
-          <label for="client-message">Сообщение</label>
+          <div class="chat-author" role="group" aria-label="Писать от имени">
+            <button type="button" data-chat-author="Клиент" aria-pressed="true">Клиент</button>
+            <button type="button" data-chat-author="Мастер" aria-pressed="false">Мастер</button>
+          </div>
+          <label for="client-message" id="message-label">Сообщение клиента</label>
           <textarea id="client-message" rows="2" maxlength="500" required></textarea>
           <p id="chat-error" class="error" role="alert" hidden></p>
           <button type="submit" class="primary" id="analyze-message" disabled>Отправить</button>

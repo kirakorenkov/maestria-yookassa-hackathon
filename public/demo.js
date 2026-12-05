@@ -17,6 +17,8 @@ const chatError = get('chat-error');
 const messageForm = get('message-form');
 const messageInput = get('client-message');
 const analyzeMessage = get('analyze-message');
+const authorButtons = [...document.querySelectorAll('[data-chat-author]')];
+let messageAuthor = 'Клиент';
 let current;
 let busy = false;
 let paymentCapabilities;
@@ -281,8 +283,13 @@ function render(state) {
   const needsReview = operationConflict || uncertain || refundUncertain || canceled || refund?.status === 'canceled';
   messageForm.hidden = false;
   messageInput.readOnly = busy;
+  get('message-label').textContent = messageAuthor === 'Клиент' ? 'Сообщение клиента' : 'Сообщение мастера';
+  for (const button of authorButtons) {
+    button.disabled = busy;
+    button.setAttribute('aria-pressed', String(button.dataset.chatAuthor === messageAuthor));
+  }
   analyzeMessage.disabled = busy || !messageInput.value.trim();
-  analyzeMessage.textContent = busy ? 'Мастер отвечает…' : 'Отправить';
+  analyzeMessage.textContent = busy ? messageAuthor === 'Мастер' ? 'Отправляем…' : 'Мастер отвечает…' : 'Отправить';
 
   const total = amount.format(order.estimate.total);
   const nextStage = operationConflict || uncertain || refundUncertain ? 'Нужна сверка' :
@@ -487,6 +494,11 @@ get('confirm-refund').addEventListener('click', () => {
   void submit('confirm_refund', { confirmationId: refundDialog.dataset.confirmationId });
 });
 messageInput.addEventListener('input', () => { analyzeMessage.disabled = busy || !messageInput.value.trim(); });
+for (const button of authorButtons) button.addEventListener('click', () => {
+  if (busy) return;
+  messageAuthor = button.dataset.chatAuthor;
+  if (current) render(current);
+});
 messageForm.addEventListener('submit', async event => {
   event.preventDefault();
   const text = messageInput.value.trim();
@@ -494,7 +506,7 @@ messageForm.addEventListener('submit', async event => {
   const paid = current.payment?.status === 'succeeded';
   const latest = () => (paid ? current.order.afterPayment : current.order.chat)?.at(-1);
   const previousId = latest()?.id;
-  const accepted = await submit('chat_message', { text });
+  const accepted = await submit('chat_message', { text, author: messageAuthor });
   if (accepted || (latest()?.id !== previousId && latest()?.text === text)) {
     messageInput.value = '';
     analyzeMessage.disabled = true;

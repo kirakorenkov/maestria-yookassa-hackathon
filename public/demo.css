@@ -343,3 +343,6 @@ dialog::backdrop { background: rgb(36 25 19 / 38%); }
 }
 
 .chat-disclosure { padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: .75rem; }
+.chat-author { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--quiet); }
+.chat-author button { flex: 1; min-height: 36px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: .875rem; font-weight: 700; }
+.chat-author button[aria-pressed="true"] { background: var(--action); color: var(--on-action); }

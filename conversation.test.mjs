@@ -138,3 +138,38 @@ test('согласие сохраняет именно сгенерирован�
   assert.equal(f.store.currentOrder(order).chat.at(-1).text, reply.text);
   assert.match(reply.text, /пиджак тоже учёл/);
 });
+
+test('можно написать от имени мастера без ответа модели и изменения сметы', async t => {
+  const f = fixture(t, () => assert.fail('Ручное сообщение не вызывает классификатор'));
+  f.deps.speak = () => assert.fail('Мастер не отвечает на своё сообщение');
+  const before = structuredClone(f.session.order.estimate);
+  const count = f.session.chat.length;
+  const reply = await converse(f.session, { text: 'Принесите ткань на примерку.', author: 'Мастер' }, f.deps);
+  assert.equal(reply.source, 'human');
+  assert.equal(f.session.chat.length, count + 1);
+  assert.equal(f.session.chat.at(-1).author, 'Мастер');
+  assert.equal(f.session.chat.at(-1).virtual, false);
+  assert.deepEqual(f.session.order.estimate, before);
+  assert.equal(f.session.payment, null);
+});
+
+test('сообщение мастера не считается согласием клиента и отзывает прежние предложения', async t => {
+  const f = fixture(t, async () => ({ intent: 'new_item', productId: 'jacket', quantity: 1 }));
+  await converse(f.session, { text: 'Добавить пиджак' }, f.deps);
+  f.session.refundOffer = { total: 1500 };
+  await converse(f.session, { text: 'Да, согласен', author: 'Мастер' }, f.deps);
+  assert.equal(f.session.order.estimate.total, 1800);
+  assert.equal(f.session.estimateOffer, null);
+  assert.equal(f.session.refundOffer, null);
+  assert.equal(f.session.last.paymentApprovalBlocked, true);
+  assert.equal(f.store.currentOrder(order).estimate.total, 1800);
+});
+
+test('произвольная системная роль не допускается, клиент остаётся автором по умолчанию', async t => {
+  const f = fixture(t, async () => ({ intent: 'greeting' }));
+  for (const author of ['system', 'developer', '', 1]) await assert.rejects(converse(f.session, { text: 'Тест', author }, f.deps), /Выберите автора/);
+  assert.equal(f.session.chat.length, order.chat.length);
+  await converse(f.session, { text: 'Здравствуйте' }, f.deps);
+  assert.equal(f.session.chat.at(-2).author, 'Клиент');
+  assert.equal(f.session.chat.at(-1).author, 'Мастер');
+});

@@ -14,6 +14,19 @@ export async function converse(session, request, { classify, speak, decide, stor
   const text = typeof request.text === 'string' ? request.text.trim() : '';
   if (!text || text.length > 500) throw new Error('Введите сообщение длиной от 1 до 500 символов.');
   if (session.busy) throw new Error('Дождитесь завершения текущего действия.');
+  const author = request.author ?? 'Клиент';
+  if (!['Клиент', 'Мастер'].includes(author)) throw new Error('Выберите автора: Клиент или Мастер.');
+  if (author === 'Мастер') {
+    const reply = { author, text, intent: 'manual', source: 'human' };
+    append(session, author, text, { virtual: false });
+    session.masterChat = [...session.masterChat, reply].slice(-24);
+    // Новые слова мастера могут изменить условия: прежнее предложение нельзя принять молча.
+    session.estimateOffer = null;
+    session.refundOffer = null;
+    session.last = { reason: session.payment?.status === 'succeeded' ? 'refund_review' : 'missing_consent',
+      paymentApprovalBlocked: true, message: 'После сообщения мастера проверьте актуальную договорённость с клиентом.' };
+    return reply;
+  }
   const offer = session.estimateOffer;
   const lastMaster = session.masterChat.at(-1);
   if (offer && lastMaster?.offerId === offer.id && isEstimateConsent(text, offer)) {
