@@ -9,7 +9,16 @@ import { scenarios } from './scenarios.mjs';
 import { summarizeOrders } from './refund.mjs';
 
 const port = Number(process.env.PORT ?? 8787);
+const host = process.env.HOST ?? '127.0.0.1';
 const origin = 'http://127.0.0.1:' + port;
+const allowedOrigins = new Set([origin]);
+if (process.env.DEMO_ORIGIN) {
+  const demoUrl = new URL(process.env.DEMO_ORIGIN);
+  if (demoUrl.protocol !== 'http:' || demoUrl.origin !== process.env.DEMO_ORIGIN) {
+    throw new Error('DEMO_ORIGIN должен содержать HTTP-адрес демо без пути.');
+  }
+  allowedOrigins.add(demoUrl.origin);
+}
 const token = process.env.YOOKASSA_MCP_TOKEN;
 const mcp = token ? createMcpClient(token) : null;
 const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-4b');
@@ -43,7 +52,8 @@ function send(res, status, type, content) {
 createServer(async (req, res) => {
   const url = new URL(req.url, origin);
   const path = url.pathname;
-  if (req.headers.host !== new URL(origin).host) return send(res, 403, 'text/plain', 'Forbidden');
+  const requestOrigin = 'http://' + req.headers.host;
+  if (!allowedOrigins.has(requestOrigin)) return send(res, 403, 'text/plain', 'Forbidden');
   const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
     JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp) }));
   if (req.method === 'GET') {
@@ -69,7 +79,7 @@ createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' &&
-      (req.headers.origin !== origin || !req.headers['content-type']?.startsWith('application/json'))) {
+      (req.headers.origin !== requestOrigin || !req.headers['content-type']?.startsWith('application/json'))) {
     return json(403, { error: 'Действие доступно со страницы демо.' });
   }
 
@@ -151,4 +161,7 @@ createServer(async (req, res) => {
       : error.message;
     return json(400, { ...snapshot(session), error: message });
   }
-}).listen(port, '127.0.0.1', () => console.log('Демо Maestria: ' + origin));
+}).listen(port, host, () => {
+  console.log('Демо Maestria: ' + origin);
+  if (process.env.DEMO_ORIGIN) console.log('Демо в локальной сети: ' + process.env.DEMO_ORIGIN);
+});
