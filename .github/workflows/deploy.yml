@@ -15,10 +15,10 @@
 # releases/<дата>-<коммит>, симлинк current переключается на неё.
 # Откат = переставить симлинк обратно (см. deploy/SERVER_SETUP.md).
 #
-# Какие секреты и переменные нужны в GitHub — см. deploy/SERVER_SETUP.md,
+# Какие секреты и переменные нужны в GitHub — см. maestria/deploy/YOOKASSA_DEMO.md,
 # раздел «Секреты и переменные GitHub».
 
-name: Deploy to VPS
+name: Deploy Maestria to Timeweb
 
 on:
   push:
@@ -28,12 +28,20 @@ on:
 # Два пуша подряд не деплоятся одновременно: второй ждёт первого.
 # cancel-in-progress выключен, чтобы не оборвать rsync на середине.
 concurrency:
-  group: deploy-production
+  group: deploy-maestriashop
   cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: maestriashop-production
+    defaults:
+      run:
+        working-directory: maestria
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,8 +50,9 @@ jobs:
       - name: Node
         uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version-file: maestria/.nvmrc
           cache: npm
+          cache-dependency-path: maestria/package-lock.json
 
       - name: Зависимости
         run: npm ci
@@ -73,7 +82,9 @@ jobs:
           # в кабинете Яндекса
           EXPO_PUBLIC_YANDEX_MAPS_KEY: ${{ vars.EXPO_PUBLIC_YANDEX_MAPS_KEY }}
           EXPO_PUBLIC_YANDEX_GEOCODER_KEY: ${{ vars.EXPO_PUBLIC_YANDEX_GEOCODER_KEY }}
-        run: npm run build:web
+        run: |
+          npm run build:web
+          printf '{"repository":"%s","commit":"%s","run":"%s"}\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" > dist/release.json
 
       # Приватный ключ деплой-пользователя — из Secrets. known_hosts тоже
       # из секрета: так CI сверяет отпечаток сервера и не согласится
@@ -120,3 +131,11 @@ jobs:
              && ls -dt '$BASE'/releases/*/ | tail -n +6 | xargs -r rm -rf"
 
           echo "Выложен релиз $RELEASE"
+
+      - name: Проверка версии на maestriashop.ru
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 4 --retry-all-errors \
+            --max-time 15 "https://maestriashop.ru/release.json?run=$GITHUB_RUN_ID" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
+              '.repository == $repo and .commit == $commit and .run == $run'

@@ -13,7 +13,7 @@
 | Все задачи ЮKassa, от подключения до защиты | [План команды № 23 с 19 подзадачами](https://github.com/kirakorenkov/maestria-yookassa-hackathon/issues/23), [список задач](https://github.com/kirakorenkov/maestria-yookassa-hackathon/issues) |
 | Материалы и доступ для жюри | [Чек-лист финальной сдачи](https://github.com/kirakorenkov/maestria-yookassa-hackathon/issues/22) |
 
-Для повторения сценариев начните с локального демо. Выкладку на maestriashop.ru запускает рабочий репозиторий Maestria. Файл выкладки внутри папки `maestria/` сохранён как часть исходников приложения.
+Для повторения сценариев начните с локального демо. Каждый PR, влитый в `main` этого репозитория, запускает выкладку на maestriashop.ru. GitHub Actions собирает сайт из папки `maestria/` и проверяет, что рабочий домен отдаёт нужную версию. Статус можно посмотреть в [Actions](https://github.com/kirakorenkov/maestria-yookassa-hackathon/actions/workflows/deploy.yml).
 
 ## Maestria на рабочем сайте
 
