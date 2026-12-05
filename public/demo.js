@@ -19,6 +19,18 @@ const messageInput = get('client-message');
 const analyzeMessage = get('analyze-message');
 const authorButtons = [...document.querySelectorAll('[data-chat-author]')];
 let messageAuthor = 'Клиент';
+function fitChatViewport() {
+  const viewport = window.visualViewport;
+  const height = viewport?.height ?? window.innerHeight;
+  const inset = Math.max(0, window.innerHeight - height - (viewport?.offsetTop ?? 0));
+  chat.style.setProperty('--chat-height', height + 'px');
+  chat.style.setProperty('--keyboard-inset', inset + 'px');
+  chat.classList.toggle('compact-chat', height < 450);
+}
+window.visualViewport?.addEventListener('resize', fitChatViewport);
+window.visualViewport?.addEventListener('scroll', fitChatViewport);
+window.addEventListener('resize', fitChatViewport);
+fitChatViewport();
 let current;
 let busy = false;
 let paymentCapabilities;
