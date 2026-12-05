@@ -1,5 +1,5 @@
 const MCP_URL = 'https://mcp.yookassa.ru/hackathon';
-const allowedTools = ['create_payment', 'get_payment'];
+const allowedTools = ['create_payment', 'get_payment', 'get_receipts'];
 
 async function readReply(response, id) {
   if (!response.headers.get('content-type')?.includes('text/event-stream')) {

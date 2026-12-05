@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Заказ М-042 · Maestria</title>
+  <title>Maestria · От переписки до оплаты</title>
   <link rel="stylesheet" href="/demo.css">
   <script type="module" src="/demo.js"></script>
 </head>
@@ -12,37 +12,41 @@
   <header class="top">
     <div class="top-inner">
       <span class="wordmark">Maestria</span>
-      <span class="mode">Тестовый заказ</span>
+      <span class="mode" id="demo-mode">Конкурсное демо</span>
     </div>
   </header>
   <main>
+    <div class="demo-header">
+      <div>
+        <h1>От переписки до оплаты</h1>
+        <p>Проверьте договорённость, подтвердите смету и оплатите заказ.</p>
+      </div>
+      <button type="button" class="secondary reset" id="reset" hidden>Начать заново</button>
+    </div>
+    <nav id="scenario-picker" class="scenarios" aria-label="Демонстрационные сценарии"></nav>
     <div class="order-title">
       <div>
-        <p class="meta">Заказ М-042</p>
-        <h1>Пошив платья</h1>
+        <p class="meta" id="order-id"></p>
+        <h2 id="order-title">Заказ</h2>
       </div>
       <p class="stage" id="stage">Согласование сметы</p>
     </div>
     <div class="columns">
       <section class="conversation" aria-labelledby="conversation-title">
-        <h2 id="conversation-title">Переписка</h2>
+        <h3 id="conversation-title">Переписка</h3>
         <ol class="messages" id="messages"></ol>
       </section>
       <aside class="details" aria-label="Смета и оплата">
         <section class="card">
           <div class="estimate-heading">
-            <h2>Смета</h2>
-            <p class="meta">Версия 2</p>
+            <h3>Смета</h3>
+            <p class="meta" id="estimate-version"></p>
           </div>
-          <dl class="estimate">
-            <div><dt>Пошив платья</dt><dd id="estimate-base">18 000 ₽</dd></div>
-            <div><dt>Срочность</dt><dd id="estimate-rush">2 000 ₽</dd></div>
-            <div><dt>Материал</dt><dd id="estimate-fabric">Ткань клиента</dd></div>
-          </dl>
-          <div class="total"><span>Итого</span><strong id="estimate-total">20 000 ₽</strong></div>
+          <dl class="estimate" id="estimate"></dl>
+          <div class="total"><span>Итого</span><strong id="estimate-total"></strong></div>
         </section>
         <section class="card assistant">
-          <h2>Помощник по заказу</h2>
+          <h3>Помощник по заказу</h3>
           <p id="assistant-message" role="status">Помощник проверит, к какой смете относится ответ клиента.</p>
           <p id="error" class="error" role="alert" hidden></p>
           <div class="controls">
@@ -50,7 +54,16 @@
             <a class="primary" id="pay" target="_blank" rel="noopener noreferrer" hidden>Открыть тестовую оплату</a>
             <button type="button" class="secondary" id="check" hidden>Проверить оплату</button>
           </div>
-          <p id="mcp-call" class="meta call" hidden></p>
+          <div class="test-cards" id="test-cards" hidden>
+            <p><a href="https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing#test-bank-card" target="_blank" rel="noopener noreferrer">Тестовые карты ЮKassa</a></p>
+            <p>Оплата — 5555 5555 5555 4444</p>
+            <p id="decline-card" hidden>Отказ — 5555 5555 5555 4600</p>
+          </div>
+        </section>
+        <section class="card history" aria-labelledby="history-title">
+          <h3 id="history-title">Ход проверки</h3>
+          <p class="meta" id="empty-log">Здесь появятся вывод помощника и ответы ЮKassa.</p>
+          <ol id="journal"></ol>
         </section>
       </aside>
     </div>
