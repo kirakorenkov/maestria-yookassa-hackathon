@@ -64,13 +64,14 @@ createServer(async (req, res) => {
   if (req.method === 'GET') return json(200, snapshot(session));
 
   try {
+    req.setEncoding('utf8');
     let body = '';
     for await (const chunk of req) {
       body += chunk;
-      if (body.length > 1024) return json(413, { error: 'Запрос слишком большой.' });
+      if (body.length > 4096) return json(413, { error: 'Запрос слишком большой.' });
     }
     const request = JSON.parse(body);
-    if (!mcp && !['analyze', 'draft', 'reset'].includes(request.action)) {
+    if (!mcp && !['analyze', 'analyze_message', 'draft', 'reset'].includes(request.action)) {
       return json(503, { ...snapshot(session), error: 'Для тестовой оплаты запустите демо с токеном ЮKassa.' });
     }
     return json(200, await runAgent(session, request, decide, mcp?.callTool));

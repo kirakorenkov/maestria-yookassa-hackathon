@@ -60,6 +60,11 @@
         <section class="conversation" aria-labelledby="conversation-title">
           <h3 id="conversation-title">Переписка</h3>
           <ol class="messages" id="messages"></ol>
+          <form class="message-form" id="message-form" hidden>
+            <label for="client-message">Новая реплика клиента</label>
+            <textarea id="client-message" rows="3" maxlength="500" required></textarea>
+            <button type="submit" class="secondary" id="analyze-message" disabled>Разобрать реплику</button>
+          </form>
         </section>
         <aside class="details" aria-label="Смета и оплата">
           <section class="card">

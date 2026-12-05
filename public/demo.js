@@ -10,6 +10,9 @@ const error = get('error');
 const reset = get('reset');
 const extra = get('extra');
 const refundDialog = get('refund-dialog');
+const messageForm = get('message-form');
+const messageInput = get('client-message');
+const analyzeMessage = get('analyze-message');
 let current;
 let busy = false;
 
@@ -72,8 +75,8 @@ function renderJournal(events) {
     const name = document.createElement('strong');
     const result = document.createElement('span');
     name.textContent = event.tool;
-    const label = event.tool === 'get_receipts' && event.result === 'pending'
-      ? 'Чек обрабатывается' : results[event.result] ?? event.result;
+    const label = event.tool === 'get_receipts' && event.result === 'pending' ? 'Чек обрабатывается' :
+      event.tool === 'Qwen' && event.result === 'refund_review' ? 'Возврат не предложен' : results[event.result] ?? event.result;
     result.textContent = label + ' · ' +
       (event.ms / 1000).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' с';
     row.append(name, result);
@@ -117,6 +120,10 @@ function render(state) {
   const refundCase = paid && Boolean(order.refundLine);
   const refundPaid = refund?.status === 'succeeded';
   const needsReview = uncertain || refundUncertain || canceled || refund?.status === 'canceled';
+  messageForm.hidden = paid && (!refundCase || Boolean(refund) || refundUncertain);
+  messageInput.readOnly = busy;
+  analyzeMessage.disabled = busy || !messageInput.value.trim();
+  analyzeMessage.textContent = busy ? 'Проверяем…' : 'Разобрать реплику';
 
   stage.textContent = uncertain || refundUncertain ? 'Нужна сверка' :
     refundPaid ? 'Часть суммы возвращена' : refund?.status === 'pending' ? 'Возврат в обработке' :
@@ -144,6 +151,8 @@ function render(state) {
     } else if (refundOffer) {
       message.textContent = 'Клиент отказался от срочности и сохранил заказ. Можно вернуть доплату ' +
         amount.format(refundOffer.total) + ' после подтверждения.';
+    } else if (last?.reason === 'refund_review') {
+      message.textContent = last.message;
     }
   }
   if (refund?.status === 'canceled') message.textContent += ' ЮKassa сообщила об отмене возврата.';
@@ -174,7 +183,8 @@ function render(state) {
     actionLabel = refund?.status === 'pending' ? 'Проверить возврат' :
       refundOffer ? 'Посмотреть условия возврата' : 'Разобрать просьбу клиента';
   }
-  action.hidden = awaiting || uncertain || refundUncertain || !actionName ||
+  const blocked = last?.paymentApprovalBlocked && ['confirm', 'retry'].includes(actionName);
+  action.hidden = awaiting || uncertain || refundUncertain || blocked || !actionName ||
     (!paymentsEnabled && !['analyze', 'draft'].includes(actionName));
   action.disabled = busy;
   action.dataset.action = actionName;
@@ -198,7 +208,7 @@ function apiPath(key) {
   return '/api/order' + (key ? '?case=' + encodeURIComponent(key) : '');
 }
 
-async function submit(intent) {
+async function submit(intent, details = {}) {
   if (busy) return;
   busy = true;
   error.hidden = true;
@@ -207,14 +217,16 @@ async function submit(intent) {
     const response = await fetch(apiPath(current.order.key), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: intent, version: current.order.estimate.version }),
+      body: JSON.stringify({ action: intent, version: current.order.estimate.version, ...details }),
     });
     const data = await response.json();
     if (data.order) current = data;
     if (!response.ok) throw new Error(data.error);
+    return true;
   } catch (problem) {
     error.textContent = problem.message || 'Не удалось получить ответ. Попробуйте ещё раз.';
     error.hidden = false;
+    return false;
   } finally {
     busy = false;
     render(current);
@@ -241,6 +253,7 @@ async function loadScenario(key) {
       }));
     }
     current = data;
+    messageInput.value = '';
     get('order-view').hidden = false;
     const url = new URL(location.href);
     url.searchParams.set('case', data.order.key);
@@ -260,6 +273,7 @@ action.addEventListener('click', () => {
     get('refund-description').textContent = 'Вернуть ' + amount.format(refundOffer.total) +
       ' за срочность по заказу ' + order.id + '. После возврата оплачено ' +
       amount.format(order.estimate.total - refundOffer.total) + '.';
+    refundDialog.dataset.confirmationId = refundOffer.confirmationId ?? '';
     refundDialog.showModal();
     return;
   }
@@ -267,7 +281,21 @@ action.addEventListener('click', () => {
 });
 get('confirm-refund').addEventListener('click', () => {
   refundDialog.close();
-  void submit('confirm_refund');
+  void submit('confirm_refund', { confirmationId: refundDialog.dataset.confirmationId });
+});
+messageInput.addEventListener('input', () => { analyzeMessage.disabled = busy || !messageInput.value.trim(); });
+messageForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const text = messageInput.value.trim();
+  if (!text || busy) return;
+  const paid = current.payment?.status === 'succeeded';
+  const latest = () => (paid ? current.order.afterPayment : current.order.chat)?.at(-1);
+  const previousId = latest()?.id;
+  const accepted = await submit('analyze_message', { text });
+  if (accepted || (latest()?.id !== previousId && latest()?.text === text)) {
+    messageInput.value = '';
+    analyzeMessage.disabled = true;
+  }
 });
 extra.addEventListener('click', () => submit('receipt'));
 check.addEventListener('click', () => submit('check'));
