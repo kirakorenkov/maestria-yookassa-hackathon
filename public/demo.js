@@ -1,3 +1,5 @@
+import { amount, renderMap, renderSummary } from './workspace.js';
+
 const get = id => document.getElementById(id);
 const action = get('action');
 const pay = get('pay');
@@ -6,12 +8,11 @@ const stage = get('stage');
 const message = get('assistant-message');
 const error = get('error');
 const reset = get('reset');
+const extra = get('extra');
+const refundDialog = get('refund-dialog');
 let current;
 let busy = false;
 
-const amount = new Intl.NumberFormat('ru-RU', {
-  style: 'currency', currency: 'RUB', maximumFractionDigits: 0,
-});
 const results = {
   condition: 'Согласие с условием',
   old_estimate: 'Согласие на прежнюю сумму',
@@ -22,6 +23,10 @@ const results = {
   canceled: 'Отменён',
   waiting_for_capture: 'Ожидает завершения',
   unavailable: 'Чек пока не получен',
+  refund_rush: 'Просьба вернуть доплату',
+  refund_review: 'Нужна сверка',
+  refund_history: 'Есть предыдущие возвраты',
+  no_refunds: 'Возвратов по платежу пока нет',
 };
 const receiptStatus = {
   succeeded: 'Тестовый чек подтверждён.',
@@ -30,11 +35,12 @@ const receiptStatus = {
   unavailable: 'ЮKassa пока не вернула тестовый чек.',
 };
 
-function renderMessages(order, last, confirmed) {
+function renderMessages(order, last, confirmed, paid, refundOffer) {
   const lines = [...order.chat];
   if (confirmed) {
     lines.push({ author: 'Клиент', time: '', text: 'Подтверждаю смету на ' + amount.format(order.estimate.total) + '.' });
   }
+  if (paid && order.afterPayment) lines.push(...order.afterPayment);
   get('messages').replaceChildren(...lines.map(line => {
     const item = document.createElement('li');
     const info = document.createElement('p');
@@ -43,7 +49,7 @@ function renderMessages(order, last, confirmed) {
     const text = document.createElement('p');
     info.className = 'message-info';
     item.className = 'message' + (line.author === 'Клиент' ? ' client' : '');
-    if (line.id && line.id === last?.evidenceId) {
+    if (line.id && line.id === (refundOffer?.evidenceId ?? last?.evidenceId)) {
       item.classList.add('evidence');
       const marker = document.createElement('span');
       marker.className = 'evidence-label';
@@ -77,13 +83,15 @@ function renderJournal(events) {
 
 function render(state) {
   current = state;
-  const { order, confirmed, payment, uncertain, last, receipt, journal, canRestart, paymentsEnabled } = state;
+  const { order, confirmed, payment, uncertain, last, receipt, journal, canRestart, paymentsEnabled,
+    draft, refundOffer, refund, refundUncertain } = state;
+  const paid = payment?.status === 'succeeded';
   get('demo-mode').textContent = paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
   for (const button of get('scenario-picker').querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.scenario === order.key));
     button.disabled = busy;
   }
-  renderMessages(order, last, confirmed);
+  renderMessages(order, last, confirmed, paid, refundOffer);
   renderJournal(journal);
   get('order-id').textContent = 'Заказ ' + order.id;
   get('order-title').textContent = order.title;
@@ -99,34 +107,81 @@ function render(state) {
     return row;
   }));
 
-  const paid = payment?.status === 'succeeded';
   const canceled = payment?.status === 'canceled';
   const awaiting = Boolean(payment && !paid && !canceled && !uncertain);
   const retry = canceled && !uncertain;
   const receiptAction = paid && receipt?.status !== 'succeeded';
   const canPay = awaiting && payment.status === 'pending';
 
-  stage.textContent = uncertain ? 'Нужна сверка' : paid ? 'Оплачено' : canceled ? 'Платёж отменён' :
-    awaiting ? 'Ожидает оплаты' : last ? 'Подтверждение сметы' : 'Согласование сметы';
-  stage.dataset.state = paid ? 'paid' : uncertain || canceled || (last && !awaiting) ? 'review' : '';
-  message.textContent = uncertain ? 'Результат создания платежа неизвестен. Сверьте его в тестовом магазине.' :
+  const draftAvailable = order.key === 'no-reply' && last?.reason === 'missing_consent' && !confirmed;
+  const refundCase = paid && Boolean(order.refundLine);
+  const refundPaid = refund?.status === 'succeeded';
+  const needsReview = uncertain || refundUncertain || canceled || refund?.status === 'canceled';
+
+  stage.textContent = uncertain || refundUncertain ? 'Нужна сверка' :
+    refundPaid ? 'Часть суммы возвращена' : refund?.status === 'pending' ? 'Возврат в обработке' :
+    paid ? 'Оплачено' : canceled ? 'Платёж отменён' :
+    awaiting ? 'Ожидает оплаты' : draftAvailable ? 'Ждём ответ клиента' :
+    last ? 'Подтверждение сметы' : 'Согласование сметы';
+  stage.dataset.state = needsReview ? 'review' : paid ? 'paid' : last && !awaiting ? 'review' : '';
+  message.textContent = refundUncertain ? 'Результат возврата неизвестен. Сверьте операцию в тестовом магазине.' :
+    uncertain ? 'Результат создания платежа неизвестен. Сверьте его в тестовом магазине.' :
     paid ? 'ЮKassa подтвердила тестовую оплату на ' + amount.format(order.estimate.total) + '.' +
       (receipt ? ' ' + receiptStatus[receipt.status] : '') :
     canceled ? 'ЮKassa подтвердила отмену. Можно открыть новую ссылку на ту же сумму.' :
     awaiting ? (payment.status === 'pending' && payment.call === 'get_payment'
       ? 'ЮKassa ещё ждёт оплату. Если карта не прошла, попробуйте другую по той же ссылке.'
       : 'После оплаты на странице ЮKassa вернитесь сюда и проверьте статус.') :
+    draftAvailable ? 'Клиент ещё не подтвердил цену. Можно подготовить черновик напоминания.' :
     last?.message ?? 'Помощник проверит, к какой смете относится ответ клиента.';
 
+  if (refundCase && !needsReview) {
+    if (refundPaid) {
+      message.textContent = 'ЮKassa подтвердила возврат ' + amount.format(refund.total) +
+        '. После возврата за заказ оплачено ' + amount.format(order.estimate.total - refund.total) + '.';
+    } else if (refund?.status === 'pending') {
+      message.textContent = 'ЮKassa обрабатывает тестовый возврат на ' + amount.format(refund.total) + '.';
+    } else if (refundOffer) {
+      message.textContent = 'Клиент отказался от срочности и сохранил заказ. Можно вернуть доплату ' +
+        amount.format(refundOffer.total) + ' после подтверждения.';
+    }
+  }
+  if (refund?.status === 'canceled') message.textContent += ' ЮKassa сообщила об отмене возврата.';
   if (last && !paymentsEnabled) {
     message.textContent += ' Для тестовой оплаты запустите демо с токеном ЮKassa.';
   }
 
-  action.hidden = awaiting || uncertain || (paid && !receiptAction) || (!paymentsEnabled && Boolean(last));
+  get('draft').hidden = !draft;
+  get('draft').textContent = draft ? 'Черновик для мастера: ' + draft : '';
+
+  let actionName = last || confirmed ? 'confirm' : 'analyze';
+  let actionLabel = last || confirmed ? 'Подтвердить смету' : 'Проверить договорённость';
+  if (draftAvailable) {
+    actionName = draft ? 'confirm' : 'draft';
+    actionLabel = draft ? 'Подтвердить от лица клиента' : 'Подготовить напоминание';
+  }
+  if (retry) {
+    actionName = 'retry';
+    actionLabel = 'Создать новую ссылку';
+  }
+  if (paid) {
+    actionName = receiptAction ? 'receipt' : '';
+    actionLabel = 'Проверить тестовый чек';
+  }
+  if (refundCase) {
+    actionName = refund?.status === 'pending' ? 'check_refund' :
+      refund ? '' : refundOffer ? 'show_refund' : 'prepare_refund';
+    actionLabel = refund?.status === 'pending' ? 'Проверить возврат' :
+      refundOffer ? 'Посмотреть условия возврата' : 'Разобрать просьбу клиента';
+  }
+  action.hidden = awaiting || uncertain || refundUncertain || !actionName ||
+    (!paymentsEnabled && !['analyze', 'draft'].includes(actionName));
   action.disabled = busy;
-  action.dataset.action = receiptAction ? 'receipt' : retry ? 'retry' : last || confirmed ? 'confirm' : 'analyze';
-  action.textContent = busy ? 'Проверяем…' : receiptAction ? 'Проверить тестовый чек' :
-    retry ? 'Создать новую ссылку' : last || confirmed ? 'Подтвердить смету' : 'Проверить договорённость';
+  action.dataset.action = actionName;
+  action.textContent = busy ? 'Проверяем…' : actionLabel;
+  extra.hidden = !refundCase || !receiptAction || refundUncertain;
+  extra.disabled = busy;
+  extra.textContent = 'Проверить тестовый чек';
   pay.hidden = !canPay;
   if (canPay) pay.href = payment.link;
   check.hidden = !awaiting;
@@ -186,6 +241,7 @@ async function loadScenario(key) {
       }));
     }
     current = data;
+    get('order-view').hidden = false;
     const url = new URL(location.href);
     url.searchParams.set('case', data.order.key);
     history.replaceState(null, '', url);
@@ -198,7 +254,43 @@ async function loadScenario(key) {
   }
 }
 
-action.addEventListener('click', () => submit(action.dataset.action));
+action.addEventListener('click', () => {
+  if (action.dataset.action === 'show_refund') {
+    const { refundOffer, order } = current;
+    get('refund-description').textContent = 'Вернуть ' + amount.format(refundOffer.total) +
+      ' за срочность по заказу ' + order.id + '. После возврата оплачено ' +
+      amount.format(order.estimate.total - refundOffer.total) + '.';
+    refundDialog.showModal();
+    return;
+  }
+  void submit(action.dataset.action);
+});
+get('confirm-refund').addEventListener('click', () => {
+  refundDialog.close();
+  void submit('confirm_refund');
+});
+extra.addEventListener('click', () => submit('receipt'));
 check.addEventListener('click', () => submit('check'));
 reset.addEventListener('click', () => submit('reset'));
-await loadScenario(new URLSearchParams(location.search).get('case'));
+
+const params = new URLSearchParams(location.search);
+if (params.has('case')) {
+  await loadScenario(params.get('case'));
+  if (!current) {
+    get('page-error').textContent = error.textContent;
+    get('page-error').hidden = false;
+  }
+} else {
+  try {
+    const summary = params.get('view') === 'summary';
+    const response = await fetch(summary ? '/api/summary' : '/api/order');
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    get('demo-mode').textContent = data.paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
+    if (summary) renderSummary(data);
+    else renderMap(data);
+  } catch {
+    get('page-error').textContent = 'Не удалось открыть демо. Обновите страницу.';
+    get('page-error').hidden = false;
+  }
+}

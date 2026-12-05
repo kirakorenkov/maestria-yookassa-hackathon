@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { createMcpClient } from './mcp.mjs';
 import { createModelClient, newSession, runAgent, snapshot } from './agent.mjs';
 import { scenarios } from './scenarios.mjs';
+import { summarizeOrders } from './refund.mjs';
 
 const port = Number(process.env.PORT ?? 8787);
 const origin = 'http://127.0.0.1:' + port;
@@ -14,6 +15,7 @@ const sessions = new Map();
 const page = await readFile(new URL('./public/index.html', import.meta.url));
 const css = await readFile(new URL('./public/demo.css', import.meta.url));
 const script = await readFile(new URL('./public/demo.js', import.meta.url));
+const workspace = await readFile(new URL('./public/workspace.js', import.meta.url));
 const regular = await readFile(new URL('./public/onest-regular.ttf', import.meta.url));
 const semibold = await readFile(new URL('./public/onest-semibold.ttf', import.meta.url));
 
@@ -30,10 +32,11 @@ createServer(async (req, res) => {
     if (path === '/') return send(res, 200, 'text/html; charset=utf-8', page);
     if (path === '/demo.css') return send(res, 200, 'text/css; charset=utf-8', css);
     if (path === '/demo.js') return send(res, 200, 'text/javascript; charset=utf-8', script);
+    if (path === '/workspace.js') return send(res, 200, 'text/javascript; charset=utf-8', workspace);
     if (path === '/onest-regular.ttf') return send(res, 200, 'font/ttf', regular);
     if (path === '/onest-semibold.ttf') return send(res, 200, 'font/ttf', semibold);
   }
-  if (path !== '/api/order' || !['GET', 'POST'].includes(req.method)) {
+  if ((path !== '/api/order' || !['GET', 'POST'].includes(req.method)) && !(path === '/api/summary' && req.method === 'GET')) {
     return send(res, 404, 'text/plain', 'Not found');
   }
 
@@ -55,6 +58,7 @@ createServer(async (req, res) => {
     res.setHeader('Set-Cookie', 'maestria_demo=' + sid + '; Path=/; HttpOnly; SameSite=Strict');
   }
   const group = sessions.get(sid);
+  if (path === '/api/summary') return json(200, summarizeOrders(group.values()));
   if (!group.has(key)) group.set(key, newSession(order));
   const session = group.get(key);
   if (req.method === 'GET') return json(200, snapshot(session));
@@ -66,11 +70,14 @@ createServer(async (req, res) => {
       if (body.length > 1024) return json(413, { error: 'Запрос слишком большой.' });
     }
     const request = JSON.parse(body);
-    if (!mcp && !['analyze', 'reset'].includes(request.action)) {
+    if (!mcp && !['analyze', 'draft', 'reset'].includes(request.action)) {
       return json(503, { ...snapshot(session), error: 'Для тестовой оплаты запустите демо с токеном ЮKassa.' });
     }
     return json(200, await runAgent(session, request, decide, mcp?.callTool));
   } catch (error) {
+    if (session.refundUncertain) {
+      return json(502, { ...snapshot(session), error: 'Не удалось сверить возврат. Проверьте историю тестового магазина перед повтором.' });
+    }
     if (session.uncertain) {
       return json(502, { ...snapshot(session), error: 'Не удалось сверить создание платежа. Проверьте историю тестового магазина.' });
     }

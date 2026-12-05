@@ -133,3 +133,89 @@ h3 { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.3; }
 @media (max-width: 720px) {
   .scenarios button { min-height: 54px; padding-inline: 8px; font-size: 13px; }
 }
+.top a { color: inherit; text-decoration: none; }
+.return-link {
+  display: inline-block;
+  margin-bottom: 16px;
+  color: var(--subtle);
+  text-decoration: none;
+  padding-block: 4px;
+}
+.return-link:focus-visible { color: var(--ink); }
+.journey {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.journey-phase { padding: 16px; }
+.journey-phase + .journey-phase { border-left: 1px solid var(--line); }
+.journey-phase > h2 { margin: 0 0 16px; }
+.journey-card {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.journey-card + .journey-card { margin-top: 12px; }
+.journey-card p { color: var(--subtle); font-size: 13px; }
+.journey-phase:has(.journey-card:focus-visible) .journey-card:focus-visible { outline-offset: 3px; }
+.scenarios { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); }
+.scenarios button + button { border-left: 0; }
+.summary-metrics {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 24px;
+}
+.summary-metrics dt { color: var(--subtle); font-size: 13px; }
+.summary-metrics dd {
+  margin: 4px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.summary-orders { list-style: none; padding: 0; margin: 0; }
+.summary-orders li { border-top: 1px solid var(--line); }
+.summary-order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content;
+  gap: 16px;
+  align-items: center;
+  padding: 16px 0;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.summary-order-label { display: grid; }
+.draft {
+  margin: 12px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+dialog {
+  width: min(440px, 100% - 32px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 24px;
+}
+dialog::backdrop { background: color-mix(in srgb, #141210 55%, transparent); }
+dialog p { margin-top: 12px; }
+@media (max-width: 720px) {
+  .journey { grid-template-columns: 1fr; }
+  .journey-phase + .journey-phase { border-left: 0; border-top: 1px solid var(--line); }
+  .summary-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary-order { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .summary-order .stage { grid-row: 2; justify-self: start; }
+  .summary-order > strong { grid-column: 2; grid-row: 1; text-align: right; }
+}
