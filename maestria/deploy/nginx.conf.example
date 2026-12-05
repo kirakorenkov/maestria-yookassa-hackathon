@@ -1,0 +1,150 @@
+# Конфигурация Nginx для сайта Maestria.
+#
+# Годится для VPS на Timeweb, Beget или любом другом сервере. Скопируйте в
+# /etc/nginx/sites-available/maestria, поправьте домен и путь, включите:
+#   ln -s /etc/nginx/sites-available/maestria /etc/nginx/sites-enabled/
+#   nginx -t && systemctl reload nginx
+#
+# Полная инструкция по настройке сервера и автодеплою — SERVER_SETUP.md рядом.
+#
+# Сайт статический: PHP, Node.js и PM2 не нужны — Nginx просто раздаёт файлы.
+
+server {
+    listen 80;
+    server_name maestriaclub.ru www.maestriaclub.ru;
+
+    # current — симлинк на активный релиз (releases/<дата>-<коммит>).
+    # Его переключает GitHub Actions при деплое; откат — переставить
+    # симлинк на предыдущую папку (см. SERVER_SETUP.md).
+    root /var/www/maestria/current;
+    index index.html;
+
+    # ——— кеш по умолчанию: не кешировать ———
+    #
+    # Стоит на уровне server, а не в правиле по расширению, и вот почему.
+    # Адреса витрины выглядят как /home и /catalog, без .html: сам файл
+    # находит try_files ниже, но location Nginx выбирает по АДРЕСУ ЗАПРОСА, а
+    # он на .html не заканчивается. Правило `location ~* \.html$` из-за этого
+    # срабатывало только на прямой заход по /index.html, а обычные страницы
+    # уходили без единого заголовка о кеше — браузер решал сам и держал старый
+    # HTML, который тянет старый бандл. Человек после деплоя видел прежний сайт
+    # и не мог понять, почему.
+    #
+    # Наследуется во все location, где нет своего add_header (важная тонкость
+    # Nginx: свой add_header в location отменяет унаследованные целиком).
+    # Неизменяемым файлам ниже задан собственный заголовок, и он победит.
+    add_header Cache-Control "no-cache" always;
+
+    # ——— главное правило ———
+    #
+    # Порядок важен: сначала ищем файл как есть, потом папку с index.html
+    # (так лежат страницы мастеров: m/<id>/index.html), потом файл с .html
+    # (так лежат catalog.html, privacy.html), и только потом отдаём 404.
+    #
+    # Страницы мастеров благодаря папкам работают без отдельного правила —
+    # раньше для них требовалась переадресация, и именно она ломалась первой
+    # при переезде.
+    location / {
+        try_files $uri $uri/index.html $uri.html /+not-found.html;
+    }
+
+    # ——— паспорт вещи ———
+    #
+    # Адрес появляется уже после сборки: в нём случайный токен, который
+    # выдаётся, когда клиент открывает свою вещь по ссылке. Готовой страницы
+    # для него в dist нет и быть не может, поэтому отдаём общий шаблон —
+    # остальное дорисует приложение, прочитав токен из адреса.
+    location ~ ^/v/ {
+        try_files "/v/[token].html" =404;
+    }
+
+    # ——— остальные динамические адреса приложения ———
+    #
+    # То же, что делали rewrites в vercel.json: адрес с параметром вида
+    # /client/order/17 отдаётся шаблоном [param].html — значение параметра
+    # приложение прочитает из адресной строки. Сначала пробуем настоящий
+    # файл (страницы мастеров пререндерены папками), потом шаблон.
+    #
+    # Порядок важен: у Nginx первое совпавшее регулярное правило выигрывает,
+    # поэтому /chat/direct/ стоит раньше общего /chat/.
+    location ~ ^/m/ {
+        try_files $uri $uri/index.html "/m/[id].html" =404;
+    }
+
+    # Страницы «пошив платьев в Москве»: один файл на все пары
+    # «вещь × город», адрес разбирает само приложение
+    location ~ ^/poshiv/ {
+        try_files $uri $uri/index.html "/poshiv/[slug].html" =404;
+    }
+    location ~ ^/client/master/ {
+        try_files $uri "/client/master/[id].html" =404;
+    }
+    location ~ ^/client/order/ {
+        try_files $uri "/client/order/[masterId].html" =404;
+    }
+    location ~ ^/client/review/ {
+        try_files $uri "/client/review/[orderId].html" =404;
+    }
+    location ~ ^/client/fitting/ {
+        try_files $uri "/client/fitting/[orderId].html" =404;
+    }
+    location ~ ^/client/chat/direct/ {
+        try_files $uri "/client/chat/direct/[chatId].html" =404;
+    }
+    location ~ ^/client/chat/ {
+        try_files $uri "/client/chat/[orderId].html" =404;
+    }
+    location ~ ^/master/chat/direct/ {
+        try_files $uri "/master/chat/direct/[chatId].html" =404;
+    }
+    location ~ ^/master/chat/ {
+        try_files $uri "/master/chat/[orderId].html" =404;
+    }
+
+    # ——— кеш ———
+    #
+    # Всё в _expo и assets собрано с хешем в имени: меняется содержимое —
+    # меняется имя файла. Поэтому кешируем на год без риска показать старое.
+    # Единственное исключение из «не кешировать»: свой add_header отменяет
+    # унаследованный, поэтому здесь заголовок задан целиком.
+    # ——— типы файлов, которых нет в стандартном списке Nginx ———
+    #
+    # Шрифты в сборке лежат как .ttf, и без этой строки сервер отдаёт их
+    # как application/octet-stream — «просто набор байтов». Большинство
+    # браузеров всё равно применит шрифт, но строгие настройки
+    # безопасности и часть расширений такие ответы отбрасывают, и человек
+    # видит сайт системным шрифтом вместо нашего.
+    #
+    # Манифест по той же причине: без application/manifest+json браузер
+    # может не принять его, и «добавить на главный экран» перестанет
+    # предлагать имя и значок.
+    types {
+        font/ttf                 ttf;
+        font/woff2               woff2;
+        font/woff                woff;
+        application/manifest+json webmanifest;
+        image/png                png;
+        image/x-icon             ico;
+    }
+
+    location ~ ^/(_expo|assets)/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Карта сайта и robots заголовок наследуют — отдельных правил им больше
+    # не нужно. Правило по расширению .html убрано за ненадобностью: оно
+    # ловило только прямой заход по /index.html (см. комментарий наверху).
+
+    gzip on;
+    # Шрифты сжимаются заметно: 64 КБ .ttf ужимается примерно вдвое
+    gzip_types text/css application/javascript application/json image/svg+xml font/ttf application/manifest+json;
+    gzip_min_length 1024;
+}
+
+# HTTPS добавит Certbot сам:
+#   apt install certbot python3-certbot-nginx
+#   certbot --nginx -d maestriaclub.ru -d www.maestriaclub.ru
+# Он допишет сюда listen 443, пути к сертификатам и переадресацию с http.
+# Продление автоматическое, проверить: certbot renew --dry-run

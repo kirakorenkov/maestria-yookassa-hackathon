@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Макет: заявка мастеру и отзыв</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --ink:#141210; --muted:#6B6663; --faint:#948E89;
+    --line:#DCD6CF; --lineSoft:#EAE5DF; --sand:#F1EADD; --supplies:#EAE4DC;
+    --brand:#9F232D; --brandTint:#FBF0F1; --bg:#FFFFFF; --bgSoft:#F7F4F1;
+    --star:#C9A227; --ok:#2F7D4F;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Onest',system-ui,sans-serif;background:#8E8880;color:var(--ink);-webkit-font-smoothing:antialiased}
+  .stage{max-width:1100px;margin:0 auto;padding:28px 20px 60px}
+  .note{color:#fff;font-size:17px;font-weight:600;margin:0 0 6px}
+  .noteP{color:#EDE8E2;font-size:13px;margin:0 0 18px;max-width:900px;line-height:1.55}
+  .row{display:flex;gap:40px;flex-wrap:wrap;align-items:flex-start}
+  .col{display:flex;flex-direction:column;gap:10px}
+  .cap{color:#fff;font-size:14px;font-weight:600}
+  .capS{color:#EDE8E2;font-size:12.5px;max-width:393px;line-height:1.5}
+
+  .ph{width:393px;height:852px;background:var(--bg);border-radius:30px;border:8px solid #2A2724;overflow:hidden;position:relative;display:flex;flex-direction:column}
+  .scroll{flex:1;overflow:hidden;padding:0 16px}
+  .head{display:flex;align-items:center;gap:12px;padding:52px 16px 8px}
+  .back{width:36px;height:36px;border-radius:999px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+  .title{font-size:24px;font-weight:600;letter-spacing:-.8px}
+
+  .label{font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--faint);margin:20px 0 8px}
+  .meta{font-size:13px;color:var(--muted);line-height:1.45}
+  .faint{font-size:12.5px;color:var(--faint);line-height:1.45}
+
+  /* кому */
+  .who{display:flex;gap:12px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:14px;margin-top:8px}
+  .ava{width:46px;height:46px;border-radius:999px;background:#E6D9C6;color:#6E5A3E;font-weight:600;font-size:18px;display:flex;align-items:center;justify-content:center;flex:none}
+  .who b{font-size:15.5px;font-weight:600;display:block}
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ok);margin-top:3px}
+  .dot{width:6px;height:6px;border-radius:9px;background:var(--ok)}
+
+  /* поле описания */
+  .area{border:1px solid var(--ink);border-radius:12px;padding:12px 14px;min-height:118px;font-size:15.5px;line-height:1.5;color:var(--ink)}
+  .area .ph-t{color:var(--faint)}
+  .hints{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .hint{font-size:12.5px;padding:6px 11px;border-radius:999px;background:var(--bgSoft);color:var(--muted)}
+  .hint b{color:var(--ink);font-weight:500}
+
+  /* вложения */
+  .tiles{display:flex;gap:8px}
+  .tile{width:76px;height:76px;border-radius:12px;background:var(--supplies);position:relative}
+  .tile .x{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:99px;background:var(--ink);color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+  .add{width:76px;height:76px;border-radius:12px;border:1px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;color:var(--ink)}
+  .add i{font-style:normal;font-size:20px;line-height:1;color:var(--muted)}
+
+  /* строки-настройки */
+  .line{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--lineSoft)}
+  .line:last-child{border-bottom:1px solid var(--lineSoft)}
+  .line .t{flex:1}
+  .line b{font-size:14.5px;font-weight:500;display:block}
+  .link{font-size:13.5px;color:var(--brand);font-weight:500}
+  .sw{width:40px;height:22px;border-radius:99px;background:var(--line);position:relative;flex:none}
+  .sw::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:99px;background:#fff}
+  .bar{height:6px;border-radius:9px;background:var(--lineSoft);overflow:hidden;margin-top:6px;width:120px}
+  .bar div{height:100%;width:50%;background:var(--ink)}
+
+  /* низ */
+  .dock{padding:12px 16px 30px;border-top:1px solid var(--lineSoft);background:var(--bg)}
+  .btn{height:48px;border-radius:12px;background:var(--brand);color:#fff;font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:center}
+  .btnOff{background:var(--lineSoft);color:var(--faint)}
+  .under{font-size:12px;color:var(--faint);text-align:center;margin-top:8px}
+
+  /* отзыв */
+  .item{display:flex;gap:14px;padding:12px;border:1px solid var(--line);border-radius:14px;margin-top:8px}
+  .photo{width:84px;height:104px;border-radius:10px;background:linear-gradient(160deg,#D9CBB5,#EAE0D1);flex:none}
+  .item b{font-size:15.5px;font-weight:600;display:block;line-height:1.3}
+  .mini{display:flex;align-items:center;gap:7px;margin-top:8px}
+  .miniA{width:22px;height:22px;border-radius:99px;background:#E6D9C6;color:#6E5A3E;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center}
+  .q{font-size:22px;font-weight:600;letter-spacing:-.6px;margin:18px 0 10px;text-align:center}
+  .stars{display:flex;justify-content:center;gap:10px}
+  .star{font-size:38px;line-height:1;color:var(--star)}
+  .star.off{color:var(--line)}
+  .word{text-align:center;font-size:14px;font-weight:500;margin-top:8px}
+  .tags{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+  .tag{font-size:13px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .tag.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:500}
+  .area.soft{border-color:var(--line);min-height:92px}
+</style>
+</head>
+<body>
+<div class="stage">
+
+<div class="note">Макет: заявка мастеру и отзыв</div>
+<div class="noteP">Оба экрана переделаны вокруг одного вопроса: <b>кому я пишу</b> и <b>за что ставлю оценку</b>. Объяснения, которые раньше шли абзацами серого текста до самих полей, свёрнуты в одну строку или переехали туда, где они нужны. Серые прямоугольники — фотографии.</div>
+
+<div class="row">
+
+  <!-- ═════════════ ЗАЯВКА ═════════════ -->
+  <div class="col">
+    <div class="cap">1. Заявка мастеру</div>
+    <div class="capS">Сверху — кому пишете, с тем, что важно перед отправкой: свободен ли и как быстро отвечает. Подсказки «что написать» — кнопками под полем, а не абзацем. Мерки и «нескольким мастерам» — строками-настройками. «Ни к чему не обязывает» — одной строкой под кнопкой, там, где человек колеблется.</div>
+
+    <div class="ph">
+      <div class="head">
+        <div class="back">‹</div>
+        <div class="title">Заявка</div>
+      </div>
+
+      <div class="scroll">
+        <div class="who">
+          <div class="ava">И</div>
+          <div style="flex:1">
+            <b>Ирина Соколова</b>
+            <div class="meta">Москва · платья, пальто · ★ 4,9</div>
+            <div class="pill"><span class="dot"></span>свободна · отвечает за ~15 мин</div>
+          </div>
+        </div>
+
+        <div class="label">Что нужно сшить</div>
+        <div class="area"><span class="ph-t">Платье в пол из плотного шёлка, открытая спина. Нужно к свадьбе сестры…</span></div>
+        <div class="hints">
+          <span class="hint"><b>+</b> изделие</span>
+          <span class="hint"><b>+</b> ткань</span>
+          <span class="hint"><b>+</b> к какому числу</span>
+          <span class="hint"><b>+</b> бюджет</span>
+        </div>
+
+        <div class="label">Фото и файлы</div>
+        <div class="tiles">
+          <div class="tile"><span class="x">×</span></div>
+          <div class="add"><i>+</i>Фото</div>
+          <div class="add"><i>+</i>Файл</div>
+        </div>
+        <div class="faint" style="margin-top:8px">До 3 фото и 3 файлов · после отправки не меняются</div>
+
+        <div style="margin-top:20px">
+          <div class="line">
+            <div class="t">
+              <b>Мерки · 4 из 8</b>
+              <div class="bar"><div></div></div>
+            </div>
+            <span class="link">Дополнить</span>
+          </div>
+          <div class="line">
+            <div class="t">
+              <b>Отправить нескольким мастерам</b>
+              <div class="faint">Сравните цены и сроки, выберете одного</div>
+            </div>
+            <div class="sw"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dock">
+        <div class="btn">Отправить заявку</div>
+        <div class="under">Ни к чему не обязывает — цену мастер назовёт сам</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═════════════ ОТЗЫВ ═════════════ -->
+  <div class="col">
+    <div class="cap">2. Отзыв</div>
+    <div class="capS">Сверху — сама вещь: фото, название, мастер и когда сдана. Звёзды крупные и в центре — это главное действие. После оценки появляются готовые слова: ставить отзыв «одним нажатием» проще, и слов в нём больше, чем в пустом поле. Выбранные слова попадают в текст отзыва — новой таблицы не нужно.</div>
+
+    <div class="ph">
+      <div class="head">
+        <div class="back">‹</div>
+        <div class="title">Отзыв</div>
+      </div>
+
+      <div class="scroll">
+        <div class="item">
+          <div class="photo"></div>
+          <div style="flex:1;min-width:0">
+            <b>Костюм двойка из тонкой шерсти</b>
+            <div class="faint" style="margin-top:4px">Заказ №1039 · сдан 20 августа</div>
+            <div class="mini"><span class="miniA">И</span><span class="meta">Ирина Соколова</span></div>
+          </div>
+        </div>
+
+        <div class="q">Как вам вещь?</div>
+        <div class="stars">
+          <span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star off">★</span>
+        </div>
+        <div class="word">Хорошо</div>
+
+        <div class="tags">
+          <span class="tag on">Точно в срок</span>
+          <span class="tag on">Сидит по фигуре</span>
+          <span class="tag">Аккуратные швы</span>
+          <span class="tag">Приятно общаться</span>
+          <span class="tag">Цена по делу</span>
+        </div>
+
+        <div class="label">Пара слов от себя · необязательно</div>
+        <div class="area soft"><span class="ph-t">Что понравилось, что можно было сделать иначе</span></div>
+
+        <div class="label">Фото в вещи</div>
+        <div class="tiles">
+          <div class="add"><i>+</i>Фото</div>
+        </div>
+      </div>
+
+      <div class="dock">
+        <div class="btn">Отправить отзыв</div>
+        <div class="under">Отзыв увидят все, кто смотрит карточку мастера</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+</body>
+</html>

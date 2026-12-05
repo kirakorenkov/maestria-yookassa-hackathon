@@ -1,0 +1,122 @@
+# Деплой сайта на VPS (Timeweb).
+#
+# Срабатывает при каждом пуше в main — неважно, кто из нас смержил PR:
+# workflow привязан к репозиторию, а не к личному аккаунту. Можно запустить
+# и руками со страницы Actions (workflow_dispatch) — например, для отката
+# на старый коммит: Run workflow → выбрать нужный коммит.
+#
+# Сборка происходит ЗДЕСЬ, в GitHub Actions, а не на сервере. Причины:
+#  - переменные EXPO_PUBLIC_* зашиваются в бандл на этапе сборки, поэтому
+#    нужны сборщику, а не серверу;
+#  - сборка Expo-проекта требует Node и ~2 ГБ памяти — на VPS это лишнее,
+#    он у нас только раздаёт готовые файлы через Nginx.
+#
+# На сервер уезжает готовая папка dist: каждый деплой — новая папка
+# releases/<дата>-<коммит>, симлинк current переключается на неё.
+# Откат = переставить симлинк обратно (см. deploy/SERVER_SETUP.md).
+#
+# Какие секреты и переменные нужны в GitHub — см. deploy/SERVER_SETUP.md,
+# раздел «Секреты и переменные GitHub».
+
+name: Deploy to VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Два пуша подряд не деплоятся одновременно: второй ждёт первого.
+# cancel-in-progress выключен, чтобы не оборвать rsync на середине.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Версия Node берётся из .nvmrc — та же, что у нас локально.
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Зависимости
+        run: npm ci
+
+      # Правила хуков — до сборки.
+      #
+      # Сборка их не проверяет: хук, вызванный после досрочного возврата,
+      # собирается прекрасно и падает уже у человека в браузере — белым
+      # экраном без объяснений. Ровно так на сайт уехал сломанный экран
+      # заказа. Проверяются только правила хуков; прочие замечания линтера
+      # накопились раньше и разбираются отдельно, деплой они не держат.
+      - name: Правила хуков
+        run: npm run lint:hooks
+
+      # expo export -p web + пререндер SEO (scripts/prerender-seo.mjs).
+      # Переменные ниже — публичные по определению (попадают в бандл,
+      # который видит любой посетитель), поэтому лежат в Variables,
+      # а не в Secrets.
+      - name: Сборка
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_SITE_URL: ${{ vars.EXPO_PUBLIC_SITE_URL }}
+          EXPO_PUBLIC_YOOKASSA_DEMO_ORDER_ID: ${{ vars.EXPO_PUBLIC_YOOKASSA_DEMO_ORDER_ID }}
+          # Ключ Яндекс.Карт — тоже публичный: он уходит в браузер вместе со
+          # скриптом карт. Защищается не секретностью, а списком доменов
+          # в кабинете Яндекса
+          EXPO_PUBLIC_YANDEX_MAPS_KEY: ${{ vars.EXPO_PUBLIC_YANDEX_MAPS_KEY }}
+          EXPO_PUBLIC_YANDEX_GEOCODER_KEY: ${{ vars.EXPO_PUBLIC_YANDEX_GEOCODER_KEY }}
+        run: npm run build:web
+
+      # Приватный ключ деплой-пользователя — из Secrets. known_hosts тоже
+      # из секрета: так CI сверяет отпечаток сервера и не согласится
+      # отдать файлы чужой машине, если DNS подменят.
+      - name: Ключ SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Загрузка и переключение релиза
+        env:
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          BASE: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          RELEASE="$(date +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+
+          # Кладём новый релиз в отдельную папку, сайт пока живёт на старой.
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" \
+            dist/ "$SSH_USER@$SSH_HOST:$BASE/releases/$RELEASE/"
+
+          # Куски кода прошлых релизов — в новый, до переключения.
+          #
+          # Сайт грузит код экранов по мере захода (asyncRoutes в app.json):
+          # страница, открытая до выкладки, при переходе на другой экран
+          # просит кусок со СТАРЫМ хешем в имени. В новой папке его нет — и
+          # у человека, который просто не закрывал вкладку, экран падал.
+          # Имена с хешем не пересекаются, поэтому старые файлы кладём рядом
+          # с новыми. Только моложе 14 дней: иначе каждый релиз тащил бы за
+          # собой все предыдущие, и папка росла бы без конца.
+          ssh -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" \
+            "OLD='$BASE/current/_expo/static/js/web'; NEW='$BASE/releases/$RELEASE/_expo/static/js/web'; \
+             if [ -d \"\$OLD\" ] && [ -d \"\$NEW\" ]; then \
+               find \"\$OLD/\" -maxdepth 1 -type f -mtime -14 -exec cp -pn {} \"\$NEW/\" \\; ; \
+             fi"
+
+          # Переключаем симлинк current на новый релиз (мгновенно для
+          # посетителей) и удаляем старые релизы, оставляя 5 последних.
+          ssh -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" \
+            "ln -sfn '$BASE/releases/$RELEASE' '$BASE/current' \
+             && ls -dt '$BASE'/releases/*/ | tail -n +6 | xargs -r rm -rf"
+
+          echo "Выложен релиз $RELEASE"

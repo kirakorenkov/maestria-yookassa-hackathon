@@ -1,0 +1,31 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build:web",
+  "outputDirectory": "dist",
+  "installCommand": "npm ci",
+  "framework": null,
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "rewrites": [
+    { "source": "/m/:id", "destination": "/m/[id]" },
+    { "source": "/v/:token", "destination": "/v/[token]" },
+    { "source": "/client/master/:id", "destination": "/client/master/[id]" },
+    { "source": "/client/order/:masterId", "destination": "/client/order/[masterId]" },
+    { "source": "/client/review/:orderId", "destination": "/client/review/[orderId]" },
+    { "source": "/client/fitting/:orderId", "destination": "/client/fitting/[orderId]" },
+    { "source": "/client/chat/:orderId", "destination": "/client/chat/[orderId]" },
+    { "source": "/client/chat/direct/:chatId", "destination": "/client/chat/direct/[chatId]" },
+    { "source": "/master/chat/:orderId", "destination": "/master/chat/[orderId]" },
+    { "source": "/master/chat/direct/:chatId", "destination": "/master/chat/direct/[chatId]" }
+  ],
+  "headers": [
+    {
+      "source": "/_expo/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ]
+}

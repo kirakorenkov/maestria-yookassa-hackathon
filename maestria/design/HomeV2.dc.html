@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Макет: главная страница, новый порядок</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --ink:#141210; --muted:#6B6663; --faint:#948E89;
+    --line:#DCD6CF; --lineSoft:#EAE5DF; --sand:#F1EADD; --supplies:#EAE4DC;
+    --brand:#9F232D; --brandTint:#FBF0F1; --bg:#FFFFFF;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Onest',system-ui,sans-serif;background:#8E8880;color:var(--ink)}
+  .stage{max-width:1500px;margin:0 auto;padding:28px 20px 60px}
+  .stage h1.note{color:#fff;font-size:18px;font-weight:600;margin:24px 0 10px}
+  .stage p.note{color:#EDE8E2;font-size:13px;margin:0 0 14px;max-width:900px;line-height:1.5}
+  .screen{background:var(--bg);border-radius:14px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+  .desk{width:1240px;max-width:100%}
+  .ph{width:393px}
+  .band{padding:52px 56px;border-bottom:1px solid var(--lineSoft)}
+  .ph .band{padding:26px 16px}
+  .wrap{max-width:1128px;margin:0 auto}
+  .tag{font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--faint);margin-bottom:6px}
+  h2{font-size:20px;font-weight:600;letter-spacing:-.4px;margin:0 0 6px}
+  .sub{font-size:14px;color:var(--muted);margin:0 0 20px;line-height:1.5}
+  .btn{height:46px;padding:0 22px;border-radius:12px;background:var(--brand);color:#fff;font-size:15px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;border:0}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .row{display:flex;gap:12px}
+  .card{border:1px solid var(--line);border-radius:12px;padding:16px;background:#fff}
+  .muted{color:var(--muted);font-size:14px;line-height:1.55}
+  .small{font-size:12.5px;color:var(--faint)}
+  .ph-frame{border-radius:26px;border:8px solid #2A2724}
+
+  /* шапка */
+  .top{display:flex;align-items:center;justify-content:space-between;padding:16px 56px;border-bottom:1px solid var(--lineSoft)}
+  .ph .top{padding:14px 16px}
+  .logo{font-size:19px;font-weight:600;letter-spacing:-.4px}
+  .nav{display:flex;gap:22px;font-size:14px;color:var(--muted);align-items:center}
+
+  /* первый экран */
+  .hero{background:linear-gradient(180deg,#FFFDFB 0%,#FFFFFF 100%);padding-top:56px}
+  .h1{font-size:40px;line-height:1.1;font-weight:600;letter-spacing:-1.4px;margin:0 0 14px;max-width:16ch}
+  .ph .h1{font-size:27px;letter-spacing:-.9px}
+  .lead{font-size:16px;color:var(--muted);line-height:1.55;max-width:56ch;margin:0 0 24px}
+  .ph .lead{font-size:14px}
+  .search{display:flex;gap:10px;max-width:620px}
+  .field{flex:1;height:46px;border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--faint);font-size:15px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .chip{border:1px solid var(--line);border-radius:999px;padding:7px 13px;font-size:13px;color:var(--ink)}
+  .repair{margin-top:22px;border:1px solid var(--line);border-radius:12px;background:var(--brandTint);padding:13px 15px;display:flex;align-items:center;gap:10px;font-size:14px;max-width:620px}
+
+  /* причины */
+  .why{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+  .why .card{padding:18px 16px}
+  .why .n{width:30px;height:30px;border-radius:999px;background:var(--brandTint);color:var(--brand);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;margin-bottom:11px}
+  .why b{display:block;font-size:14.5px;font-weight:600;margin-bottom:5px}
+  .why span{font-size:13px;color:var(--muted);line-height:1.45}
+
+  /* шаги */
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .step{padding:18px;border-right:1px solid var(--lineSoft)}
+  .step:last-child{border-right:0}
+  .step .k{font-size:12px;color:var(--brand);font-weight:600;margin-bottom:7px}
+  .step b{display:block;font-size:14.5px;margin-bottom:4px}
+  .step span{font-size:13px;color:var(--muted);line-height:1.45}
+
+  /* цифры */
+  .stats{display:flex;gap:44px;flex-wrap:wrap}
+  .stat .v{font-size:27px;font-weight:600;letter-spacing:-.8px}
+  .stat .l{font-size:12.5px;color:var(--faint)}
+
+  /* работы */
+  .works{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .shot{aspect-ratio:3/4;border-radius:12px;background:var(--supplies);border:1px solid var(--lineSoft);display:flex;align-items:flex-end;padding:10px}
+  .shot .who{font-size:12px;color:var(--muted);background:#fff;border-radius:999px;padding:4px 9px}
+
+  /* мастера */
+  .masters{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .m{display:flex;gap:12px;align-items:center}
+  .ava{width:44px;height:44px;border-radius:999px;background:var(--sand);flex:none}
+
+  /* о нас */
+  .about{background:var(--sand);border-bottom:1px solid var(--line)}
+  .aboutGrid{display:grid;grid-template-columns:1.25fr 1fr;gap:34px;align-items:start}
+  .about h2{font-size:26px;letter-spacing:-.8px}
+  .ph .about h2{font-size:21px}
+  .about p{font-size:15px;line-height:1.6;color:#3B3632;margin:0 0 13px;max-width:60ch}
+  .promise{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}
+  .promise .h{font-size:13px;font-weight:600;margin-bottom:9px}
+  .promise ul{margin:0 0 16px;padding-left:17px}
+  .promise li{font-size:13.5px;line-height:1.5;color:var(--muted);margin-bottom:5px}
+
+  /* отзывы, гарантия, мастерам */
+  .quotes{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  .cta{background:var(--brandTint);border:1px solid #F0DCDE;border-radius:14px;padding:24px;display:flex;justify-content:space-between;align-items:center;gap:20px}
+  .ph .cta{flex-direction:column;align-items:flex-start}
+  .foot{padding:26px 56px;color:var(--faint);font-size:12.5px;display:flex;justify-content:space-between}
+  .ph .foot{padding:20px 16px;flex-direction:column;gap:8px}
+
+  .ph .why,.ph .works,.ph .masters,.ph .quotes,.ph .aboutGrid{grid-template-columns:1fr;gap:10px}
+  .ph .steps{grid-template-columns:1fr}
+  .ph .step{border-right:0;border-bottom:1px solid var(--lineSoft)}
+  .ph .stats{gap:20px}
+  .ph .stat .v{font-size:22px}
+  .ph .shot{aspect-ratio:1/1}
+  .scrollhint{display:flex;gap:10px;overflow:hidden}
+  .scrollhint .shot{min-width:150px;aspect-ratio:3/4}
+</style>
+</head>
+<body>
+<div class="stage">
+
+<h1 class="note">Макет главной. Вид на мониторе</h1>
+<p class="note">Новый порядок: сначала обещание и как это работает, потом доказательства (работы, мастера), потом «О нас». Лента работ ужата с двух рядов до одного. Серые прямоугольники — фотографии.</p>
+
+<div class="screen desk">
+  <div class="top">
+    <div class="logo">Maestria</div>
+    <div class="nav"><span>Каталог</span><span>Ремонт и подгонка</span><span>Мастерам</span><span class="btn ghost" style="height:38px;padding:0 16px;font-size:14px">Войти</span></div>
+  </div>
+
+  <!-- 1. первый экран -->
+  <div class="band hero">
+    <div class="wrap">
+      <div class="h1">Сшить по себе, а не по размерной сетке</div>
+      <div class="lead">Портные, швеи и дизайнеры, которые работают по вашим меркам. Цена и срок — до начала работы, примерки и фото процесса — по ходу. Вещь, которая сидит, и видно каждый шаг.</div>
+      <div class="search">
+        <div class="field">Что нужно сшить?</div>
+        <div class="btn">Найти мастера</div>
+      </div>
+      <div class="chips"><span class="chip">Платье</span><span class="chip">Костюм</span><span class="chip">Пальто</span><span class="chip">Свадебное</span><span class="chip">Детское</span><span class="chip">Ремонт</span></div>
+      <div class="repair"><b style="font-weight:600">Нужен не пошив, а ремонт?</b> <span class="muted" style="font-size:14px">Подшить, ушить, заменить молнию — с ценой до заявки</span> <span style="margin-left:auto;color:var(--brand)">→</span></div>
+    </div>
+  </div>
+
+  <!-- 2. НОВОЕ: почему здесь видно всё -->
+  <div class="band">
+    <div class="wrap">
+      <div class="tag">Чем мы отличаемся</div>
+      <h2>Найти мастера умеют все. Довести заказ до конца не помогает никто</h2>
+      <div class="sub">Пять вещей, которых нет, когда заказ живёт в переписке.</div>
+      <div class="why">
+        <div class="card"><div class="n">1</div><b>Видно, что происходит</b><span>Этапы работы и фото процесса. Не нужно спрашивать «как там моя вещь».</span></div>
+        <div class="card"><div class="n">2</div><b>Срок написан</b><span>«Готово до 20 сентября», а не «ну, недельки три».</span></div>
+        <div class="card"><div class="n">3</div><b>Цена согласована</b><span>Смета строками до начала. Изменилась — нужно ваше согласие.</span></div>
+        <div class="card"><div class="n">4</div><b>Мерки один раз</b><span>Сняли — и они с вами у любого мастера площадки.</span></div>
+        <div class="card"><div class="n">5</div><b>Примерки не забываются</b><span>Приглашение, перенос и напоминание накануне.</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. четыре шага -->
+  <div class="band">
+    <div class="wrap">
+      <div class="tag">Как это работает</div>
+      <h2>Четыре шага от заявки до вещи</h2>
+      <div class="sub">Ничего не нужно придумывать: приложение ведёт по порядку.</div>
+      <div class="steps">
+        <div class="step"><div class="k">Шаг 1</div><b>Заявка</b><span>Опишите вещь, приложите фото. Можно сразу нескольким мастерам.</span></div>
+        <div class="step"><div class="k">Шаг 2</div><b>Смета и срок</b><span>Мастер отвечает ценой строками и датой «готово до».</span></div>
+        <div class="step"><div class="k">Шаг 3</div><b>Примерки и фото</b><span>Этапы работы видно, на примерку зовут заранее.</span></div>
+        <div class="step"><div class="k">Шаг 4</div><b>Готово</b><span>Забираете вещь. История и мерки остаются у вас.</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. цифры -->
+  <div class="band" style="padding-top:28px;padding-bottom:28px;background:#FCFAF8">
+    <div class="wrap">
+      <div class="stats">
+        <div class="stat"><div class="v">128</div><div class="l">работ мастеров</div></div>
+        <div class="stat"><div class="v">24</div><div class="l">мастера в каталоге</div></div>
+        <div class="stat"><div class="v">2</div><div class="l">города</div></div>
+        <div class="stat"><div class="v">0 ₽</div><div class="l">за карточку и заявки</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. работы, один ряд -->
+  <div class="band">
+    <div class="wrap">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px">
+        <div><div class="tag">Портфолио</div><h2 style="margin:0">Работы мастеров</h2></div>
+        <div class="small" style="color:var(--brand)">Все работы →</div>
+      </div>
+      <div class="works">
+        <div class="shot"><span class="who">Ирина · Москва</span></div>
+        <div class="shot"><span class="who">Пётр · СПб</span></div>
+        <div class="shot"><span class="who">Алия · Москва</span></div>
+        <div class="shot"><span class="who">Ольга · СПб</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. ремонт -->
+  <div class="band" style="background:#FCFAF8">
+    <div class="wrap">
+      <div class="tag">Дешевле, чем кажется</div>
+      <h2>Ремонт и подгонка</h2>
+      <div class="sub">Самый частый первый заказ: цена известна заранее, вещь возвращается за пару дней.</div>
+      <div class="row" style="flex-wrap:wrap">
+        <div class="card" style="flex:1;min-width:180px"><b>Подшить брюки</b><div class="small" style="margin-top:4px">от 700 ₽ · 1–2 дня</div></div>
+        <div class="card" style="flex:1;min-width:180px"><b>Заменить молнию</b><div class="small" style="margin-top:4px">от 900 ₽ · 1–3 дня</div></div>
+        <div class="card" style="flex:1;min-width:180px"><b>Ушить по фигуре</b><div class="small" style="margin-top:4px">от 1 200 ₽ · 2–4 дня</div></div>
+        <div class="card" style="flex:1;min-width:180px"><b>Реставрация</b><div class="small" style="margin-top:4px">по фото · обсуждается</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. кто шьёт -->
+  <div class="band">
+    <div class="wrap">
+      <div class="tag">Люди</div>
+      <h2>Кто шьёт</h2>
+      <div class="sub">Каждый мастер с портфолио, отзывами и подтверждённым профилем.</div>
+      <div class="masters">
+        <div class="card m"><div class="ava"></div><div><b>Ирина</b><div class="small">Москва · платья, пальто · 4,9</div></div></div>
+        <div class="card m"><div class="ava"></div><div><b>Пётр</b><div class="small">Петербург · костюмы · 5,0</div></div></div>
+        <div class="card m"><div class="ava"></div><div><b>Алия</b><div class="small">Москва · детское · 4,8</div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. НОВОЕ: о нас -->
+  <div class="band about">
+    <div class="wrap">
+      <div class="aboutGrid">
+        <div>
+          <div class="tag" style="color:#8A8177">О нас</div>
+          <h2>Зачем мы это затеяли</h2>
+          <p>Maestria началась с простой вещи: найти портного в интернете можно за пять минут, а вот понять, что происходит с вашим заказом, — нельзя никак. Мерки в чужих заметках, срок на честном слове, цена «ну тысяч двадцать, там посмотрим».</p>
+          <p>Мы собрали место, где заказ виден целиком — обеим сторонам. Мастеру, чтобы не тонуть в переписках. Вам, чтобы не спрашивать каждый день, как там ваша юбка.</p>
+          <p>Мы маленькие и не делаем вид, что это не так: мастеров пока десятки, а не тысячи, и каждого мы знаем по имени. Зато просьбу мастера слышим лично и правим на этой же неделе.</p>
+        </div>
+        <div class="promise">
+          <div class="h">Что мы обещаем</div>
+          <ul>
+            <li>Цена и срок записаны до начала работы</li>
+            <li>Видно каждый этап, пока вещь шьётся</li>
+            <li>Спор разбираем лично, а не отпиской</li>
+            <li>Мастер не платит за отклики</li>
+          </ul>
+          <div class="h">Чего не обещаем</div>
+          <ul style="margin-bottom:0">
+            <li>Что будет дешевле магазина</li>
+            <li>Что сошьём за один день</li>
+            <li>Тысячи мастеров: их пока десятки</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9. отзывы -->
+  <div class="band">
+    <div class="wrap">
+      <div class="tag">Отзывы</div>
+      <h2>Что говорят те, кто уже шил</h2>
+      <div class="quotes" style="margin-top:16px">
+        <div class="card"><div class="muted">«Первый раз вижу, чтобы мне заранее написали дату. И правда отдали в этот день.»</div><div class="small" style="margin-top:9px">Марина · платье · Москва</div></div>
+        <div class="card"><div class="muted">«Пальто ушили так, что я перестала его прятать в шкаф. Стоило меньше, чем новое.»</div><div class="small" style="margin-top:9px">Светлана · подгонка · СПб</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10. гарантия + 11. мастерам -->
+  <div class="band">
+    <div class="wrap" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="card"><b>А если не понравится?</b><div class="muted" style="margin-top:6px">Примерки для того и нужны: поправить до того, как вещь готова. Если что-то пошло не так — разбираем лично.</div></div>
+      <div class="cta" style="margin:0"><div><b>Шьёте на заказ?</b><div class="muted" style="margin-top:4px">Карточку заполним за вас. Комиссии нет.</div></div><div class="btn">Стать мастером</div></div>
+    </div>
+  </div>
+
+  <div class="foot"><span>Maestria · Индивидуальный пошив одежды</span><span>Оферта · Конфиденциальность · Поддержка</span></div>
+</div>
+
+<h1 class="note">Тот же порядок на телефоне (393)</h1>
+<p class="note">Пять причин идут в столбец, работы — лентой вбок, «О нас» разворачивается на всю ширину.</p>
+
+<div class="screen ph ph-frame">
+  <div class="top"><div class="logo">Maestria</div><div class="nav"><span class="small">Войти</span></div></div>
+
+  <div class="band hero" style="padding-top:22px">
+    <div class="h1">Сшить по себе, а не по размерной сетке</div>
+    <div class="lead">Портные и швеи, которые работают по вашим меркам. Цена и срок — до начала, примерки и фото — по ходу.</div>
+    <div class="search" style="flex-direction:column"><div class="field">Что нужно сшить?</div><div class="btn" style="width:100%">Найти мастера</div></div>
+    <div class="chips"><span class="chip">Платье</span><span class="chip">Костюм</span><span class="chip">Пальто</span><span class="chip">Ремонт</span></div>
+    <div class="repair" style="margin-top:16px"><b style="font-weight:600;font-size:13.5px">Нужен ремонт?</b> <span class="small">Подшить, ушить, молния — с ценой</span> <span style="margin-left:auto;color:var(--brand)">→</span></div>
+  </div>
+
+  <div class="band">
+    <div class="tag">Чем мы отличаемся</div>
+    <h2 style="font-size:18px">Найти мастера умеют все. Довести заказ — никто</h2>
+    <div class="why" style="margin-top:14px">
+      <div class="card"><div class="n">1</div><b>Видно, что происходит</b><span>Этапы и фото процесса.</span></div>
+      <div class="card"><div class="n">2</div><b>Срок написан</b><span>«Готово до 20 сентября».</span></div>
+      <div class="card"><div class="n">3</div><b>Цена согласована</b><span>Смета строками до начала.</span></div>
+      <div class="small" style="color:var(--brand);padding:2px 2px">Ещё две причины ↓</div>
+    </div>
+  </div>
+
+  <div class="band">
+    <div class="tag">Как это работает</div>
+    <h2 style="font-size:18px">Четыре шага от заявки до вещи</h2>
+    <div class="steps" style="margin-top:14px">
+      <div class="step"><div class="k">Шаг 1</div><b>Заявка</b><span>Опишите вещь, приложите фото.</span></div>
+      <div class="step"><div class="k">Шаг 2</div><b>Смета и срок</b><span>Цена строками и дата «готово до».</span></div>
+      <div class="step"><div class="k">Шаг 3</div><b>Примерки и фото</b><span>Видно, как идёт работа.</span></div>
+      <div class="step"><div class="k">Шаг 4</div><b>Готово</b><span>Мерки и история остаются у вас.</span></div>
+    </div>
+  </div>
+
+  <div class="band" style="background:#FCFAF8">
+    <div class="stats"><div class="stat"><div class="v">128</div><div class="l">работ</div></div><div class="stat"><div class="v">24</div><div class="l">мастера</div></div><div class="stat"><div class="v">0 ₽</div><div class="l">за заявки</div></div></div>
+  </div>
+
+  <div class="band">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px"><h2 style="font-size:18px;margin:0">Работы мастеров</h2><span class="small" style="color:var(--brand)">Все →</span></div>
+    <div class="scrollhint"><div class="shot"><span class="who">Ирина</span></div><div class="shot"><span class="who">Пётр</span></div><div class="shot"></div></div>
+  </div>
+
+  <div class="band about">
+    <div class="tag" style="color:#8A8177">О нас</div>
+    <h2>Зачем мы это затеяли</h2>
+    <p style="font-size:14px">Найти портного в интернете можно за пять минут. Понять, что происходит с вашим заказом, — нельзя никак. Мы собрали место, где заказ виден целиком: и вам, и мастеру.</p>
+    <p style="font-size:14px">Мы маленькие и не скрываем этого: мастеров пока десятки, и каждого мы знаем по имени.</p>
+    <div class="promise" style="margin-top:16px">
+      <div class="h">Что обещаем</div>
+      <ul><li>Цена и срок записаны до начала</li><li>Видно каждый этап</li><li>Спор разбираем лично</li></ul>
+      <div class="h">Чего не обещаем</div>
+      <ul style="margin-bottom:0"><li>Дешевле магазина</li><li>Тысячи мастеров: их десятки</li></ul>
+    </div>
+  </div>
+
+  <div class="band">
+    <div class="card"><div class="muted" style="font-size:13.5px">«Первый раз вижу, чтобы мне заранее написали дату. И правда отдали в этот день.»</div><div class="small" style="margin-top:8px">Марина · платье · Москва</div></div>
+  </div>
+
+  <div class="band" style="border-bottom:0">
+    <div class="cta"><div><b>Шьёте на заказ?</b><div class="muted" style="margin-top:4px;font-size:13.5px">Карточку заполним за вас. Комиссии нет.</div></div><div class="btn" style="width:100%">Стать мастером</div></div>
+  </div>
+
+  <div class="foot"><span>Maestria · Индивидуальный пошив</span><span>Оферта · Поддержка</span></div>
+</div>
+
+</div>
+</body>
+</html>
