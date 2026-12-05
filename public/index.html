@@ -20,6 +20,7 @@
     </div>
   </header>
   <main class="shell" id="content" tabindex="-1">
+    <p class="run-mode" id="run-mode" hidden></p>
     <p id="page-error" class="error" role="alert" hidden></p>
     <section id="map-view" class="screen" hidden>
       <div class="page-head map-head">
@@ -54,6 +55,7 @@
           <blockquote class="draft" id="draft" hidden></blockquote>
           <div class="controls">
             <button type="button" class="primary" id="action" disabled>Проверить переписку</button>
+            <button type="button" class="primary" id="rehearsal-pay" hidden>Открыть имитацию оплаты</button>
             <a class="primary" id="pay" target="_blank" rel="noopener noreferrer" hidden>Открыть ссылку на оплату ↗</a>
             <button type="button" class="secondary" id="check" hidden>Проверить оплату</button>
             <button type="button" class="secondary" id="extra" hidden></button>
@@ -75,13 +77,25 @@
           <div class="total"><span>Итого</span><strong id="estimate-total"></strong></div>
         </section>
       </div>
-      <div class="dock" aria-label="Переписка и действия агента" role="group">
-        <button class="dock-button" id="agent-button" type="button" data-panel="agent-panel" aria-haspopup="dialog" aria-controls="agent-panel" aria-label="Действия агента">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01"/></svg><span class="dock-label" aria-hidden="true">Агент</span>
-        </button>
-        <button class="dock-button chat-button" type="button" data-panel="chat-panel" aria-haspopup="dialog" aria-controls="chat-panel" aria-label="Чат с клиентом">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2zM7 9h9m-9 4h6"/></svg><span class="dock-label" aria-hidden="true">Чат</span>
-        </button>
+      <div class="order-grid order-details">
+        <section class="conversation-preview" aria-labelledby="preview-title">
+          <div class="detail-heading"><h2 id="preview-title">Переписка с клиентом</h2>
+            <button class="quiet" type="button" data-panel="chat-panel" aria-haspopup="dialog">Открыть чат</button>
+          </div>
+          <p class="meta" id="quote-label"></p>
+          <blockquote id="order-quote"></blockquote>
+          <div id="order-files" class="attachment-list"></div>
+        </section>
+        <section class="agent-preview" aria-labelledby="agent-title">
+          <div class="detail-heading"><h2 id="agent-title">Как агент принял решение</h2>
+            <button class="quiet" id="agent-button" type="button" data-panel="agent-panel" aria-haspopup="dialog">Журнал</button>
+          </div>
+          <dl class="agent-steps">
+            <div><dt>Qwen</dt><dd id="model-step">Прочитает переписку и найдёт согласие, условие или просьбу клиента.</dd></div>
+            <div><dt>Maestria</dt><dd id="order-step">Сверит вывод с актуальной сметой.</dd></div>
+            <div><dt>MCP ЮKassa</dt><dd id="provider-step">Покажет статус операции после обращения к магазину.</dd></div>
+          </dl>
+        </section>
       </div>
       <dialog class="order-drawer" id="chat-panel" aria-labelledby="conversation-title">
         <div class="drawer-head">
@@ -92,6 +106,14 @@
         <form class="message-form" id="message-form" hidden>
           <label for="client-message">Новая реплика клиента</label>
           <textarea id="client-message" rows="2" maxlength="500" required></textarea>
+          <div class="attachment-controls">
+            <input id="attachment-file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden>
+            <button class="quiet" id="attach" type="button">+ Вложение</button>
+            <span class="meta" id="attachment-name">Фото или PDF до 1 МБ</span>
+            <button class="quiet" id="remove-attachment" type="button" hidden>Убрать</button>
+          </div>
+          <p class="meta">В демо файлы видны только в этом браузере. Qwen анализирует текст переписки.</p>
+          <p id="attachment-error" class="error" role="alert" hidden></p>
           <p id="chat-error" class="error" role="alert" hidden></p>
           <button type="submit" class="primary" id="analyze-message" disabled>Разобрать реплику</button>
         </form>
@@ -105,6 +127,16 @@
           <p id="mcp-capabilities" class="meta" aria-live="polite" hidden></p>
           <p class="meta" id="empty-log">Запустите проверку, чтобы увидеть действия агента.</p>
           <ol id="journal"></ol>
+        </div>
+      </dialog>
+      <dialog class="confirm-dialog" id="checkout-dialog" aria-labelledby="checkout-title">
+        <h2 id="checkout-title">Имитация оплаты</h2>
+        <p id="checkout-amount"></p>
+        <p>Выберите результат со стороны клиента. Магазин ЮKassa в этой репетиции не вызывается.</p>
+        <div class="controls">
+          <button type="button" class="primary" data-checkout="paid">Оплатить</button>
+          <button type="button" class="secondary" data-checkout="declined">Отклонить карту</button>
+          <form method="dialog"><button class="quiet" autofocus>Закрыть</button></form>
         </div>
       </dialog>
       <dialog class="confirm-dialog" id="refund-dialog" aria-labelledby="refund-title">

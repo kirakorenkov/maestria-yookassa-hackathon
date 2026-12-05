@@ -31,3 +31,14 @@ test('карточка показывает расчёт возврата тол
     ['Оплачено', 9500], ['Возвращено', 1500], ['Оплачено за пошив', 8000],
   ]);
 });
+
+test('после возврата карточка показывает просьбу клиента вместо согласия на оплату', () => {
+  const state = {
+    order: skirt,
+    payment: { status: 'succeeded' },
+    refund: { status: 'succeeded', total: 1500 },
+    last: { reason: 'agreed', evidenceId: 2 },
+    journal: [{ tool: 'Qwen', result: 'refund_rush', evidenceId: 3 }, { tool: 'get_refund', result: 'succeeded' }],
+  };
+  assert.equal(orderFacts(state).evidenceId, 3);
+});

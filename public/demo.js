@@ -17,6 +17,15 @@ const chatError = get('chat-error');
 const messageForm = get('message-form');
 const messageInput = get('client-message');
 const analyzeMessage = get('analyze-message');
+const fileInput = get('attachment-file');
+const fileLabel = get('attachment-name');
+const fileError = get('attachment-error');
+const removeFile = get('remove-attachment');
+const fileTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const attachmentKey = 'maestria-demo-attachments';
+let attachments = {};
+try { attachments = JSON.parse(sessionStorage.getItem(attachmentKey)) ?? {}; } catch { /* Хранилище может быть отключено. */ }
+let selectedFile;
 let current;
 let busy = false;
 let paymentCapabilities;
@@ -128,12 +137,99 @@ const receiptStatus = {
   unavailable: 'ЮKassa пока не вернула тестовый чек.',
 };
 
-function renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement }) {
+function updateFile(file) {
+  selectedFile = file;
+  if (!file) fileInput.value = '';
+  fileLabel.textContent = file?.name ?? 'Фото или PDF до 1 МБ';
+  removeFile.hidden = !file;
+}
+
+function readAttachment(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener('load', () => resolve({ name: file.name, type: file.type, url: reader.result }));
+    reader.addEventListener('error', reject);
+    reader.readAsDataURL(file);
+  });
+}
+
+function attachmentLink({ name, type, url }, download = true) {
+  if (!fileTypes.includes(type) || !url.startsWith('data:' + type + ';base64,') && url !== '/atelier-jacket.jpg') return '';
+  const link = document.createElement('a');
+  link.className = 'attachment';
+  link.href = url;
+  if (download) link.download = name;
+  else {
+    link.target = '_blank';
+    link.rel = 'noopener';
+  }
+  if (type.startsWith('image/')) {
+    const image = new Image();
+    image.src = url;
+    image.alt = '';
+    link.append(image);
+  }
+  link.append(name);
+  return link;
+}
+
+function saveAttachment(key, line, file) {
+  attachments[key] ??= {};
+  attachments[key][line.id] = { ...file, text: line.text };
+  try { sessionStorage.setItem(attachmentKey, JSON.stringify(attachments)); }
+  catch {
+    fileError.textContent = 'Хранилище браузера заполнено. Файл виден до закрытия страницы.';
+    fileError.hidden = false;
+  }
+}
+
+function renderMode({ rehearsal, paymentsEnabled }) {
+  const mode = get('run-mode');
+  mode.hidden = !rehearsal;
+  mode.textContent = 'Репетиция · Qwen работает с перепиской, ответы платёжного сервера имитируются.';
+  get('demo-mode').textContent = rehearsal ? 'Репетиция' : paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
+}
+
+const modelNotes = {
+  condition: 'Нашла согласие с условием. Посмотрите, что ещё нужно уточнить.',
+  old_estimate: 'Нашла согласие на прежнюю сумму.',
+  agreed: 'Нашла согласие на актуальную сумму.',
+  missing_consent: 'Подтверждения цены в переписке пока нет.',
+  refund_rush: 'Распознала просьбу вернуть доплату за срочность.',
+  refund_review: 'Явной просьбы вернуть доплату пока нет.',
+};
+
+function renderEvidence(state, evidenceId) {
+  const { order, payment, refundOffer, refund, journal, rehearsal, paymentsEnabled, last } = state;
+  const lines = [...order.chat, ...(payment?.status === 'succeeded' ? order.afterPayment ?? [] : [])];
+  const evidence = evidenceId && lines.find(line => line.id === evidenceId);
+  const recent = evidence ?? lines.findLast(line => line.author === 'Клиент') ?? lines.at(-1);
+  get('quote-label').textContent = evidence && journal.some(event => event.tool === 'Qwen' && event.evidenceId === evidenceId)
+    ? 'Реплика, которую выделила Qwen' : recent.author + (recent.time ? ' · ' + recent.time : '');
+  get('order-quote').textContent = recent.text;
+  const files = get('order-files');
+  files.replaceChildren();
+  if (order.key === 'old-estimate') files.append(attachmentLink({
+    name: 'Фото жакета', type: 'image/jpeg', url: '/atelier-jacket.jpg',
+  }, false));
+  const file = attachments[order.key]?.[recent.id];
+  if (file?.text === recent.text) files.append(attachmentLink(file));
+  const analysis = journal.findLast(event => event.tool === 'Qwen');
+  const provider = journal.findLast(event => event.tool !== 'Qwen');
+  get('model-step').textContent = analysis ? modelNotes[analysis.result] : 'Прочитает переписку и найдёт согласие, условие или просьбу клиента.';
+  get('order-step').textContent = refundOffer || refund ? 'Сумма возврата взята из строки «Срочность» оплаченной сметы.' :
+    payment?.status === 'succeeded' ? 'Платёж привязан к этой версии сметы.' : last?.reason === 'agreed' ?
+      'Подтверждена текущая смета на ' + amount.format(order.estimate.total) + '.' :
+    last ? 'Для создания ссылки нужно согласие на ' + amount.format(order.estimate.total) + '.' : 'Сверит вывод с актуальной сметой.';
+  get('provider-step').textContent = provider ? (rehearsal ? 'Имитация · ' : '') +
+    (eventLabels[provider.tool] ?? provider.tool) + ' · ' + (results[provider.result] ?? provider.result) + '.' :
+    !paymentsEnabled ? 'Тестовый магазин не подключён.' :
+    payment || refund ? 'Статус восстановлен из журнала операций.' : 'Обращений к платёжному серверу пока не было.';
+}
+
+function renderMessages(order, { evidenceId, paid, stale }) {
   const scroll = chatScroll.scrollTop;
   const lines = [...order.chat];
-  if (confirmed && !hasCurrentAgreement) {
-    lines.push({ author: 'Клиент', time: '', text: 'Подтверждаю смету на ' + amount.format(order.estimate.total) + '.' });
-  }
   if (paid && order.afterPayment) lines.push(...order.afterPayment);
   get('messages').replaceChildren(...lines.map(line => {
     const item = document.createElement('li');
@@ -155,6 +251,8 @@ function renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentA
     text.textContent = line.text;
     info.prepend(author, time);
     item.append(info, text);
+    const file = attachments[order.key]?.[line.id];
+    if (file?.text === line.text) item.append(attachmentLink(file));
     return item;
   }));
   chatScroll.scrollTop = scroll;
@@ -169,7 +267,6 @@ function renderJournal(events, lines) {
   const journal = get('journal');
   const expanded = new Set([...journal.querySelectorAll('details[open]')].map(row => row.dataset.event));
   get('empty-log').hidden = events.length > 0;
-  get('agent-button').classList.toggle('has-events', events.length > 0);
   journal.replaceChildren(...events.map((event, index) => {
     const row = document.createElement('li');
     const details = document.createElement('details');
@@ -208,15 +305,16 @@ function renderJournal(events, lines) {
 function render(state) {
   current = state;
   const { order, confirmed, payment, uncertain, last, receipt, journal, canRestart, paymentsEnabled,
-    draft, refundOffer, refund, refundUncertain, canCheckPayment, canCheckRefund, operationConflict, operationEstimate } = state;
+    draft, refundOffer, refund, refundUncertain, canCheckPayment, canCheckRefund, operationConflict, operationEstimate, rehearsal } = state;
   const paid = payment?.status === 'succeeded';
   const { evidenceId, amounts } = orderFacts(state);
   const stale = amounts.length === 2;
-  get('demo-mode').textContent = paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
+  renderMode(state);
+  renderEvidence(state, evidenceId);
   renderCapabilities(paymentsEnabled);
   scenarioPicker.value = order.key;
   scenarioPicker.disabled = busy;
-  renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement: last?.reason === 'agreed' });
+  renderMessages(order, { evidenceId, paid, stale });
   renderJournal(journal, [...order.chat, ...(order.afterPayment ?? [])]);
   get('order-id').textContent = 'Заказ ' + order.id;
   get('order-title').textContent = order.title;
@@ -259,6 +357,8 @@ function render(state) {
   const needsReview = operationConflict || uncertain || refundUncertain || canceled || refund?.status === 'canceled';
   messageForm.hidden = paid && (!refundCase || Boolean(refund) || refundUncertain);
   messageInput.readOnly = busy;
+  get('attach').disabled = busy;
+  removeFile.disabled = busy;
   analyzeMessage.disabled = busy || !messageInput.value.trim();
   analyzeMessage.textContent = busy ? 'Проверяем…' : 'Разобрать реплику';
 
@@ -314,6 +414,7 @@ function render(state) {
       message.textContent = last.message;
     }
   }
+  if (rehearsal) message.textContent = message.textContent.replaceAll('ЮKassa', 'Имитация ЮKassa').replace('на странице Имитация ЮKassa', 'в окне репетиции');
   if (refund?.status === 'canceled') message.textContent += ' ЮKassa сообщила об отмене возврата.';
   if (last && !paymentsEnabled && !stale) {
     message.textContent = [message.textContent, 'Тестовый магазин не подключён.'].filter(Boolean).join(' ');
@@ -326,13 +427,13 @@ function render(state) {
   let actionName = last || confirmed ? 'confirm' : 'analyze';
   let actionLabel = last || confirmed ? 'Подтвердить смету' : 'Проверить переписку';
   if (last?.reason === 'agreed') actionLabel = 'Создать ссылку на ' + total;
-  if (stale && last) {
+  if (last?.paymentApprovalBlocked && !draftAvailable) {
     actionName = 'get_consent';
     actionLabel = 'Добавить согласие клиента';
   }
   if (draftAvailable) {
-    actionName = draft ? 'confirm' : 'draft';
-    actionLabel = draft ? 'Подтвердить от лица клиента' : 'Подготовить напоминание';
+    actionName = draft ? 'get_consent' : 'draft';
+    actionLabel = draft ? 'Добавить ответ клиента' : 'Подготовить напоминание';
   }
   if (retry) {
     actionName = 'retry';
@@ -358,8 +459,11 @@ function render(state) {
   extra.hidden = !refundCase || !receiptAction || refundUncertain || !canRunAction('receipt');
   extra.disabled = busy;
   extra.textContent = 'Проверить тестовый чек';
-  pay.hidden = !canPay;
-  if (canPay) pay.href = payment.link;
+  pay.hidden = !canPay || rehearsal;
+  if (!pay.hidden) pay.href = payment.link;
+  else pay.removeAttribute('href');
+  get('rehearsal-pay').hidden = !canPay || !rehearsal;
+  get('rehearsal-pay').disabled = busy;
   check.hidden = (!awaiting && !reconcilePayment) || !canRunAction('check');
   check.disabled = busy;
   check.dataset.busy = String(busy && action.hidden);
@@ -368,7 +472,7 @@ function render(state) {
   reset.hidden = !journal.length || !canRestart;
   reset.disabled = busy;
   reset.textContent = payment || refund ? 'Сбросить разбор' : 'Начать заново';
-  get('test-cards').hidden = !canPay;
+  get('test-cards').hidden = !canPay || rehearsal;
   get('decline-card').hidden = order.key !== 'declined';
 }
 
@@ -423,6 +527,8 @@ async function loadScenario(key) {
     if (!current) scenarioPicker.replaceChildren(...data.scenarios.map(scenario => new Option(scenario.label, scenario.key)));
     current = data;
     messageInput.value = '';
+    updateFile(null);
+    fileError.hidden = true;
     if (data.paymentsEnabled && !paymentCapabilities && !capabilitiesLoading) void loadCapabilities();
     get('order-view').hidden = false;
     const url = new URL(location.href);
@@ -464,6 +570,37 @@ get('confirm-refund').addEventListener('click', () => {
   refundDialog.close();
   void submit('confirm_refund', { confirmationId: refundDialog.dataset.confirmationId });
 });
+get('attach').addEventListener('click', () => fileInput.click());
+removeFile.addEventListener('click', () => {
+  updateFile(null);
+  fileError.hidden = true;
+});
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  fileError.hidden = fileTypes.includes(file.type) && file.size > 0 && file.size <= 1024 * 1024;
+  if (fileError.hidden) updateFile(file);
+  else {
+    updateFile(null);
+    fileError.textContent = 'Выберите фото JPG, PNG, WebP или PDF до 1 МБ.';
+  }
+});
+get('rehearsal-pay').addEventListener('click', () => {
+  get('checkout-amount').textContent = 'Сумма заказа ' + amount.format(current.order.estimate.total);
+  get('checkout-dialog').showModal();
+});
+for (const button of document.querySelectorAll('[data-checkout]')) {
+  button.addEventListener('click', () => {
+    get('checkout-dialog').close();
+    void submit('simulate_checkout', { outcome: button.dataset.checkout });
+  });
+}
+messageInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!analyzeMessage.disabled) messageForm.requestSubmit();
+  }
+});
 messageInput.addEventListener('input', () => { analyzeMessage.disabled = busy || !messageInput.value.trim(); });
 messageForm.addEventListener('submit', async event => {
   event.preventDefault();
@@ -472,15 +609,38 @@ messageForm.addEventListener('submit', async event => {
   const paid = current.payment?.status === 'succeeded';
   const latest = () => (paid ? current.order.afterPayment : current.order.chat)?.at(-1);
   const previousId = latest()?.id;
+  const key = current.order.key;
+  const file = selectedFile;
   const accepted = await submit('analyze_message', { text });
-  if (accepted || (latest()?.id !== previousId && latest()?.text === text)) {
+  const line = latest();
+  if (accepted || (line?.id !== previousId && line?.text === text)) {
+    if (file && line?.id !== previousId && line?.text === text) {
+      try {
+        saveAttachment(key, line, await readAttachment(file));
+        if (current.order.key === key) render(current);
+      } catch {
+        fileError.textContent = 'Не удалось прочитать файл. Выберите его заново.';
+        fileError.hidden = false;
+      }
+    }
+    if (current.order.key !== key) return;
     messageInput.value = '';
+    updateFile(null);
+    chatScroll.scrollTop = chatScroll.scrollHeight;
     analyzeMessage.disabled = true;
   }
 });
 extra.addEventListener('click', () => submit('receipt'));
 check.addEventListener('click', () => submit('check'));
-reset.addEventListener('click', () => submit('reset'));
+reset.addEventListener('click', async () => {
+  const key = current.order.key;
+  if (await submit('reset')) {
+    delete attachments[key];
+    try { sessionStorage.setItem(attachmentKey, JSON.stringify(attachments)); } catch { /* Страница продолжит работать. */ }
+    updateFile(null);
+    render(current);
+  }
+});
 
 const params = new URLSearchParams(location.search);
 const summary = params.get('view') === 'summary';
@@ -496,7 +656,7 @@ if (params.has('case')) {
     const response = await fetch(summary ? '/api/summary' : '/api/order');
     if (!response.ok) throw new Error();
     const data = await response.json();
-    get('demo-mode').textContent = data.paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
+    renderMode(data);
     if (summary) {
       document.title = 'Сводка заказов — Maestria';
       renderSummary(data);

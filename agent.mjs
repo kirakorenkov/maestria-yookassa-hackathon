@@ -4,9 +4,9 @@ import { checkRefund, createRefund, refundableItem } from './refund.mjs';
 
 const agreementKinds = ['condition', 'agreement', 'none'];
 const reasonText = {
-  condition: 'Согласие клиента зависит от условия в переписке. Проверьте, что условие отражено в смете, и подтвердите её.',
+  condition: 'Согласие клиента зависит от условия в переписке. Проверьте, что условие отражено в смете, и попросите клиента подтвердить текущую сумму.',
   old_estimate: 'Клиент согласился на прежнюю сумму. Для оплаты нужно подтвердить актуальную смету.',
-  missing_consent: 'Подтвердите актуальную смету перед оплатой.',
+  missing_consent: 'Дождитесь, пока клиент подтвердит актуальную смету.',
   agreed: 'Клиент согласился на эту сумму в переписке. Подтвердите смету, чтобы получить ссылку на оплату.',
 };
 const rules = [
@@ -91,7 +91,11 @@ function paymentArguments(order) {
   return {
     amount,
     description: 'Maestria — тестовая оплата заказа ' + order.id,
-    receipt: testReceipt(order.title, amount),
+    receipt: {
+      ...testReceipt(order.title, amount),
+      items: order.estimate.items.filter(([, cost]) => typeof cost === 'number').map(([label, cost]) =>
+        testReceipt(label, { value: cost.toFixed(2), currency: 'RUB' }).items[0]),
+    },
   };
 }
 
@@ -198,8 +202,8 @@ async function analyzeAgreement(session, lines, decide, latest) {
       reason = acceptedTotal === session.order.estimate.total ? 'agreed' : 'old_estimate';
     }
   }
-  const paymentApprovalBlocked = fromNewMessage && reason !== 'agreed';
-  const message = paymentApprovalBlocked ? 'Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.' : reasonText[reason];
+  const paymentApprovalBlocked = reason !== 'agreed';
+  const message = fromNewMessage && paymentApprovalBlocked ? 'Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.' : reasonText[reason];
   session.last = { reason, message, evidenceId: evidence?.id ?? latestId, paymentApprovalBlocked };
   log(session, 'Qwen', reason, started, evidence?.id);
 }

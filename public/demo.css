@@ -64,10 +64,8 @@ main:focus { outline: none; }
 .site-links a:is(:hover, [aria-current]) { background: var(--quiet); color: var(--ink); }
 .icon-close { width: 44px; }
 .icon-close:hover { background: var(--quiet); color: var(--ink); transform: rotate(8deg); }
-.dock-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .site-footer { display: flex; justify-content: space-between; gap: var(--gutter); padding-block: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: .8125rem; }
 .site-footer span:first-child { color: var(--ink); font-weight: 750; }
-body:has(#order-view:not([hidden])) .site-footer { padding-right: max(0px, 84px - (100vw - var(--shell)) / 2); }
 
 .page-head { display: flex; justify-content: space-between; align-items: end; gap: var(--gutter); margin-bottom: 24px; }
 .page-head h1 { font-size: 3.375rem; font-weight: 750; line-height: 1.05; letter-spacing: -.042em; text-wrap: balance; }
@@ -186,27 +184,6 @@ button[data-busy='true']::before {
 .test-cards a { text-underline-offset: 3px; }
 .draft { margin-top: 12px; padding: 12px; border: 1px solid currentColor; border-radius: 8px; max-width: 52ch; }
 
-.dock {
-  position: fixed; z-index: 5; bottom: max(var(--dock-inset), env(safe-area-inset-bottom));
-  right: max(var(--dock-inset), env(safe-area-inset-right)); display: grid; gap: 8px; justify-items: end;
-}
-.dock-button {
-  position: relative; width: 52px; height: 52px; display: grid; place-items: center;
-  color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 50%;
-  box-shadow: 0 4px 12px rgb(52 37 22 / 10%); transition: background .2s, transform .25s var(--ease);
-}
-.dock-button.chat-button { width: 56px; height: 56px; color: var(--on-action); background: var(--action); border-color: var(--action); }
-.dock-button:hover { transform: translateY(-3px); }
-.dock-button:active { transform: scale(.94); }
-.dock-label {
-  position: absolute; right: calc(100% + 8px); background: var(--panel); color: var(--ink); border: 1px solid var(--line);
-  border-radius: 999px; padding: 3px 8px; font-size: .6875rem; font-weight: 800;
-  opacity: 0; transform: translateX(4px); transition: opacity .16s, transform .2s var(--ease); pointer-events: none;
-}
-.dock-button:is(:hover, :focus-visible) .dock-label { opacity: 1; transform: translateX(0); }
-.dock-button.has-events { background: var(--sage); animation: agent-update .46s var(--ease); }
-@keyframes agent-update { 40% { transform: translateY(-4px) scale(1.05); } }
-
 dialog { color: var(--ink); background: var(--panel); border: 1px solid var(--line); padding: 0; border-radius: var(--radius); }
 dialog::backdrop { background: rgb(36 25 19 / 38%); }
 .order-drawer::backdrop { opacity: 0; transition: opacity .24s, overlay .26s allow-discrete, display .26s allow-discrete; }
@@ -284,7 +261,6 @@ dialog::backdrop { background: rgb(36 25 19 / 38%); }
   .wordmark { font-size: 1.625rem; }
   .site-links a { padding-inline: 7px; font-size: .6875rem; }
   main { padding-block: 16px 32px; }
-  main:has(#order-view:not([hidden])) { padding-bottom: 118px; }
   .page-head { margin-bottom: 24px; }
   .page-head h1 { font-size: 2.35rem; }
   .map-head { margin-block: 6px 16px; }
@@ -324,8 +300,6 @@ dialog::backdrop { background: rgb(36 25 19 / 38%); }
   .summary-order > strong { grid-column: 2; grid-row: 1; text-align: right; }
   .order-drawer { inset: auto 0 0; width: 100%; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   @starting-style { .order-drawer[open] { transform: translateY(28px); } }
-  .dock-label { opacity: 1; transform: none; }
-  body:has(#order-view:not([hidden])) .site-footer { padding-right: 112px; }
 }
 @media (max-width: 350px) {
   .shell { width: calc(100% - 24px); }
@@ -335,4 +309,30 @@ dialog::backdrop { background: rgb(36 25 19 / 38%); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: 0s !important; }
+}
+
+.run-mode { margin-bottom: 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--quiet); font-size: .8125rem; }
+.order-details { margin-top: var(--gutter); }
+.conversation-preview, .agent-preview { min-width: 0; padding: 20px 24px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.conversation-preview { grid-column: span 7; }
+.agent-preview { grid-column: span 5; }
+.detail-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; }
+.detail-heading h2 { font-size: 1.125rem; }
+.detail-heading button { min-height: 36px; text-underline-offset: 3px; text-decoration: underline; }
+#order-quote { margin-top: 6px; border-inline-start: 2px solid var(--focus); padding-inline-start: 12px; overflow-wrap: anywhere; }
+.agent-steps > div { display: grid; grid-template-columns: minmax(94px, 1fr) minmax(0, 3fr); gap: 8px; padding-block: 8px; border-top: 1px solid var(--line); }
+.agent-steps dt { font-weight: 800; font-size: .8125rem; }
+.agent-steps dd { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.attachment-controls, .attachment-list { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+.attachment-controls button { min-height: 36px; }
+.attachment-controls span { overflow-wrap: anywhere; }
+.attachment-list:not(:empty) { margin-top: 10px; }
+.attachment { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.attachment img { width: 40px; height: 36px; object-fit: cover; border-radius: 4px; }
+.message .attachment { margin-top: 6px; }
+.message-form { overflow-y: auto; overscroll-behavior: contain; }
+.confirm-dialog { max-height: min(90dvh, 640px); overflow: auto; }
+@media (max-width: 720px) {
+  .conversation-preview, .agent-preview { grid-column: auto; padding: 14px 16px; }
+  .order-head { flex-wrap: wrap; }
 }

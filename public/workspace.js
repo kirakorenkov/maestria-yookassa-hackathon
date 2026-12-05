@@ -10,7 +10,7 @@ const paymentLabels = {
 const refundLabels = { pending: 'Возврат обрабатывается', succeeded: 'Часть суммы возвращена',
   canceled: 'Возврат отменён', uncertain: 'Требуется сверка возврата' };
 
-export function orderFacts({ order, payment, refund, refundOffer, refundUncertain, operationConflict, confirmed, last }) {
+export function orderFacts({ order, payment, refund, refundOffer, refundUncertain, operationConflict, confirmed, last, journal = [] }) {
   const amounts = [];
   const previous = !confirmed && !payment && (!last || last.reason === 'old_estimate') ? order.previousEstimate : null;
   const surcharge = order.estimate.items.find(([label]) => label === order.refundLine)?.[1];
@@ -24,7 +24,8 @@ export function orderFacts({ order, payment, refund, refundOffer, refundUncertai
   } else if (previous && !operationConflict) {
     amounts.push(['Клиент подтвердил', previous.total], ['Текущая смета', order.estimate.total]);
   }
-  return { evidenceId: refundOffer?.evidenceId ?? last?.evidenceId ?? previous?.evidenceId, amounts };
+  const refundEvidence = refund && journal.findLast(event => event.tool === 'Qwen' && event.result === 'refund_rush');
+  return { evidenceId: refundOffer?.evidenceId ?? refundEvidence?.evidenceId ?? last?.evidenceId ?? previous?.evidenceId, amounts };
 }
 
 function element(tag, text, className) {
