@@ -3,6 +3,7 @@ const stage = document.querySelector('.showcase-stage');
 const cards = [...stage.querySelectorAll('[data-model]')];
 const selectedName = get('selected-name');
 const selectedPrice = get('selected-price');
+const selectedRequest = get('selected-request');
 const details = document.querySelector('.product-details');
 const photo = get('model-photo');
 const photoChoices = get('photo-choices');
@@ -15,6 +16,10 @@ let touchOrigin;
 let photos = [];
 let photoIndex = 0;
 
+function requestLink(model) {
+  return '/requests?' + new URLSearchParams({ model });
+}
+
 function select(index) {
   selected = (index + cards.length) % cards.length;
   for (const [position, card] of cards.entries()) {
@@ -23,6 +28,7 @@ function select(index) {
   }
   selectedName.textContent = cards[selected].dataset.name;
   selectedPrice.textContent = cards[selected].dataset.price;
+  selectedRequest.href = requestLink(cards[selected].dataset.model);
 }
 
 for (const [index, card] of cards.entries()) {
@@ -86,7 +92,7 @@ get('open-model').addEventListener('click', () => {
   get('model-price').textContent = price;
   get('model-description').textContent = detail;
   get('model-fabric').textContent = fabric;
-  get('model-order').href = '/?' + new URLSearchParams({ case: card.dataset.case });
+  get('model-order').href = requestLink(model);
   photos = [
     { label: 'Спереди', angle: 'front', src: image.getAttribute('src'), alt: image.alt },
     { label: 'Со спины', angle: 'back', src: '/atelier-' + model + '-side.webp', alt: name + ', вид со спины' },

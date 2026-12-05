@@ -17,7 +17,7 @@
     <div class="wrap navigation">
       <a class="signature" href="/shop" aria-label="Maestria, главная">Maestria</a>
       <nav class="glass glass-nav" aria-label="Витрина">
-        <a href="/">Сценарии</a>
+        <a href="/requests">Мои заявки</a>
         <a href="#atelier">Об ателье</a>
       </nav>
     </div>
@@ -28,19 +28,19 @@
       <h1 id="headline">Одежда по вашим меркам</h1>
       <div class="showcase-stage" role="group" aria-label="Выбор модели">
         <button class="display-card glass-panel skirt" type="button" aria-label="Юбка" aria-pressed="false" data-place="left"
-          data-model="skirt" data-case="partial-refund" data-name="Юбка со складками" data-price="от 8 000 ₽" data-fabric="Шерсть"
+          data-model="skirt" data-name="Юбка со складками" data-price="от 8 000 ₽" data-fabric="Шерсть"
           data-detail="Юбка миди с глубокими складками и поясом на талии. Длину и ширину пояса можно подогнать по меркам.">
           <img src="/atelier-skirt.webp" width="690" height="690" alt="Лиловая юбка миди с глубокими складками">
           <span>Юбка</span>
         </button>
         <button class="display-card glass-panel blazer" type="button" aria-label="Жакет" aria-pressed="true" data-place="center"
-          data-model="blazer" data-case="old-estimate" data-name="Шерстяной жакет" data-price="от 12 000 ₽" data-fabric="Шерсть"
+          data-model="blazer" data-name="Шерстяной жакет" data-price="от 12 000 ₽" data-fabric="Шерсть"
           data-detail="Приталенный жакет с двумя пуговицами. На примерке можно уточнить длину рукава и выбрать подкладку.">
           <img src="/atelier-blazer.webp" width="760" height="760" alt="Оливковый приталенный жакет с двумя пуговицами" fetchpriority="high">
           <span>Жакет</span>
         </button>
         <button class="display-card glass-panel dress" type="button" aria-label="Платье" aria-pressed="false" data-place="right"
-          data-model="dress" data-case="condition" data-name="Платье миди" data-price="от 18 000 ₽" data-fabric="Шёлк"
+          data-model="dress" data-name="Платье миди" data-price="от 18 000 ₽" data-fabric="Шёлк"
           data-detail="Платье миди с мягкими рукавами и расклешённой юбкой. Длину и посадку уточняем на примерке.">
           <img src="/atelier-dress.webp" width="690" height="690" alt="Светлое платье миди с объёмными рукавами">
           <span>Платье</span>
@@ -54,6 +54,7 @@
         </div>
         <button class="glass icon-button next" type="button" id="next-model" aria-label="Следующая модель"></button>
         <button class="glass glass-action" type="button" id="open-model" aria-haspopup="dialog">Посмотреть модель</button>
+        <a class="glass glass-action shop-request" id="selected-request" href="/requests?model=blazer">Оставить заявку</a>
       </div>
     </section>
 
@@ -72,7 +73,7 @@
 
   <footer class="wrap shop-footer">
     <span>Maestria</span>
-    <span>Демо-витрина. Фотографии и цены для примера.</span>
+    <span>Изображения иллюстративные. Точную цену мастер укажет в смете.</span>
   </footer>
 
   <dialog class="product-details glass-panel" aria-labelledby="model-title">
@@ -87,7 +88,7 @@
       <h2 id="model-title"></h2>
       <p class="product-price" id="model-price"></p>
       <p id="model-description"></p>
-      <a class="glass glass-action" id="model-order" href="/">Открыть демозаказ</a>
+      <a class="glass glass-action shop-request" id="model-order" href="/requests?model=blazer">Оставить заявку</a>
       <dl class="model-facts">
         <div><dt>Ткань на фото</dt><dd id="model-fabric"></dd></div>
         <div><dt>Продавец</dt><dd>Ателье Maestria <a href="#atelier" id="seller-link">Об ателье</a></dd></div>

@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { advanceJourney, journeyActions } from './order-journey.mjs';
 import { order, phases, scenarioList } from './scenarios.mjs';
 import { checkRefund, createRefund, refundableItem } from './refund.mjs';
 
 const agreementKinds = ['condition', 'agreement', 'none'];
 const reasonText = {
-  condition: 'Согласие клиента зависит от условия в переписке. Проверьте, что условие отражено в смете, и подтвердите её.',
+  condition: 'Согласие клиента зависит от условия в переписке. Проверьте, что условие отражено в смете, и попросите клиента подтвердить текущую сумму.',
   old_estimate: 'Клиент согласился на прежнюю сумму. Для оплаты нужно подтвердить актуальную смету.',
-  missing_consent: 'Подтвердите актуальную смету перед оплатой.',
+  missing_consent: 'Дождитесь, пока клиент подтвердит актуальную смету.',
   agreed: 'Клиент согласился на эту сумму в переписке. Подтвердите смету, чтобы получить ссылку на оплату.',
 };
 const rules = [
@@ -68,7 +69,7 @@ export function createModelClient(url, model) {
 
 export const newSession = (scenario = order) => ({
   order: scenario, approvedVersion: null, payment: null, uncertain: false,
-  chat: scenario.chat, afterPayment: scenario.afterPayment ?? [],
+  journey: null, chat: scenario.fullJourney ? [] : scenario.chat, afterPayment: scenario.afterPayment ?? [],
   receipt: null, last: null, journal: [], busy: false,
   draft: null, refundOffer: null, refund: null, refundUncertain: false,
   paymentAttempt: null, refundAttempt: null, operationConflict: false, operationEstimate: null,
@@ -91,7 +92,11 @@ function paymentArguments(order) {
   return {
     amount,
     description: 'Maestria — тестовая оплата заказа ' + order.id,
-    receipt: testReceipt(order.title, amount),
+    receipt: {
+      ...testReceipt(order.title, amount),
+      items: order.estimate.items.filter(([, cost]) => typeof cost === 'number').map(([label, cost]) =>
+        testReceipt(label, { value: cost.toFixed(2), currency: 'RUB' }).items[0]),
+    },
   };
 }
 
@@ -152,6 +157,7 @@ export function snapshot(session) {
   return {
     scenarios: scenarioList, phases, order: { ...order, chat: session.chat,
       ...(order.afterPayment && { afterPayment: session.afterPayment }) },
+    journey: session.journey,
     confirmed: !session.operationConflict && session.approvedVersion === order.estimate.version,
     draft: session.draft, refundOffer: session.refundOffer, refund: session.refund, refundUncertain: session.refundUncertain,
     payment: session.payment, uncertain: session.uncertain, receipt: session.receipt,
@@ -198,8 +204,11 @@ async function analyzeAgreement(session, lines, decide, latest) {
       reason = acceptedTotal === session.order.estimate.total ? 'agreed' : 'old_estimate';
     }
   }
-  const paymentApprovalBlocked = fromNewMessage && reason !== 'agreed';
-  const message = paymentApprovalBlocked ? 'Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.' : reasonText[reason];
+  const paymentApprovalBlocked = reason !== 'agreed';
+  const currentAmount = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(session.order.estimate.total);
+  const message = fromNewMessage && paymentApprovalBlocked
+    ? reasonText[reason] + ' Попросите клиента написать «Подтверждаю смету на ' + currentAmount + '».'
+    : reasonText[reason];
   session.last = { reason, message, evidenceId: evidence?.id ?? latestId, paymentApprovalBlocked };
   log(session, 'Qwen', reason, started, evidence?.id);
 }
@@ -259,6 +268,18 @@ export async function runAgent(session, request, decide, callTool, operationStor
   const { action } = request;
   const { order } = session;
   const status = session.payment?.status;
+  if (journeyActions.has(action)) {
+    advanceJourney(session, request);
+    return snapshot(session);
+  }
+  if (order.fullJourney) {
+    if (action === 'confirm' && session.journey?.step !== 'accepted') {
+      throw new Error('Сначала примите актуальную смету в карточке заказа.');
+    }
+    if (['analyze', 'analyze_message'].includes(action) && !['revised', 'accepted', 'declined'].includes(session.journey?.step)) {
+      throw new Error('Разбор переписки доступен после изменения сметы.');
+    }
+  }
   if (!['analyze', 'analyze_message', 'confirm', 'check', 'retry', 'receipt', 'reset', 'draft',
     'prepare_refund', 'confirm_refund', 'check_refund'].includes(action)) {
     throw new Error('Неизвестное действие.');
@@ -275,7 +296,7 @@ export async function runAgent(session, request, decide, callTool, operationStor
   if (action === 'confirm' && request.version !== order.estimate.version) {
     throw new Error('Смета обновилась. Откройте актуальную версию заказа.');
   }
-  if (['confirm', 'retry'].includes(action) && session.last?.paymentApprovalBlocked) {
+  if (!order.fullJourney && ['confirm', 'retry'].includes(action) && session.last?.paymentApprovalBlocked) {
     throw new Error('Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.');
   }
   const paymentIdToCheck = session.uncertain ? session.paymentAttempt?.operationId : session.payment?.id;
@@ -369,7 +390,7 @@ export async function runAgent(session, request, decide, callTool, operationStor
     }
 
     if (action === 'confirm') {
-      if (!session.last) throw new Error('Сначала проверьте договорённость в переписке.');
+      if (!session.last && !order.fullJourney) throw new Error('Сначала проверьте договорённость в переписке.');
       session.approvedVersion = request.version;
       session.draft = null;
     }

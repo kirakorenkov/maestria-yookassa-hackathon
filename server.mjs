@@ -7,13 +7,26 @@ import { createModelClient, newSession, runAgent, snapshot } from './agent.mjs';
 import { openOperationStore, OperationConflictError } from './operations.mjs';
 import { scenarios, scenarioList } from './scenarios.mjs';
 import { summarizeOrders } from './refund.mjs';
+import { createRehearsalMcp } from './rehearsal.mjs';
+import { journeyActions } from './order-journey.mjs';
+import { openRequests } from './atelier-requests.mjs';
+import { requestRoutes } from './request-routes.mjs';
 
 const port = Number(process.env.PORT ?? 8787);
-const origin = 'http://127.0.0.1:' + port;
+const localOrigin = 'http://127.0.0.1:' + port;
+const origin = new URL(process.env.MAESTRIA_ORIGIN ?? localOrigin).origin;
+const publicMode = origin !== localOrigin;
+const password = process.env.MAESTRIA_ATELIER_PASSWORD;
+if (password && password.length < 20) throw new Error('MAESTRIA_ATELIER_PASSWORD must contain at least 20 characters.');
+if (publicMode && !origin.startsWith('https:')) throw new Error('MAESTRIA_ORIGIN for public use must use HTTPS.');
+const requests = requestRoutes(openRequests(process.env.MAESTRIA_REQUESTS_PATH ??
+  fileURLToPath(new URL('./.maestria/requests.sqlite', import.meta.url))), { origin, password });
 const token = process.env.YOOKASSA_MCP_TOKEN;
-const mcp = token ? createMcpClient(token) : null;
+const rehearsal = process.env.MAESTRIA_REHEARSAL === '1';
+const mcp = rehearsal ? createRehearsalMcp() : token ? createMcpClient(token) : null;
 const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-4b');
-const operationStore = openOperationStore(process.env.MAESTRIA_STATE_PATH ?? fileURLToPath(new URL('./.maestria/operations.sqlite', import.meta.url)));
+const operationStore = openOperationStore(rehearsal ? ':memory:' :
+  process.env.MAESTRIA_STATE_PATH ?? fileURLToPath(new URL('./.maestria/operations.sqlite', import.meta.url)));
 const sessions = new Map();
 const page = await readFile(new URL('./public/index.html', import.meta.url));
 const css = await readFile(new URL('./public/demo.css', import.meta.url));
@@ -24,6 +37,10 @@ const designFiles = new Map(await Promise.all([
   ['/shop.css', 'shop.css', 'text/css; charset=utf-8'],
   ['/shop.js', 'shop.js', 'text/javascript; charset=utf-8'],
   ['/glass.css', 'glass.css', 'text/css; charset=utf-8'],
+  ['/requests', 'requests.html', 'text/html; charset=utf-8'],
+  ['/requests/manage', 'requests.html', 'text/html; charset=utf-8'],
+  ['/requests.css', 'requests.css', 'text/css; charset=utf-8'],
+  ['/requests.js', 'requests.js', 'text/javascript; charset=utf-8'],
 ].map(async ([path, name, type]) => [path, { type, content: await readFile(new URL('./public/' + name, import.meta.url)) }])));
 const atelierImages = new Map(await Promise.all([
   'materials', ...['blazer', 'skirt', 'dress'].flatMap(model => [model, model + '-side', model + '-detail']),
@@ -31,6 +48,7 @@ const atelierImages = new Map(await Promise.all([
   const path = '/atelier-' + name + '.webp';
   return [path, await readFile(new URL('./public' + path, import.meta.url))];
 })));
+const storefront = await readFile(new URL('./public/storefront.js', import.meta.url));
 const fontNames = ['fonts.css', 'manrope-latin.woff2', 'manrope-cyrillic.woff2',
   'cormorant-normal-latin.woff2', 'cormorant-normal-cyrillic.woff2'];
 const fonts = new Map(await Promise.all(fontNames.map(async name => [
@@ -55,13 +73,23 @@ createServer(async (req, res) => {
   const url = new URL(req.url, origin);
   const path = url.pathname;
   if (req.headers.host !== new URL(origin).host) return send(res, 403, 'text/plain', 'Forbidden');
+  if (await requests(req, res, path)) return;
+  if (publicMode && (path.startsWith('/api/') || (path === '/' && url.search))) {
+    return send(res, 404, 'text/plain; charset=utf-8', 'Страница не найдена');
+  }
   const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
-    JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp) }));
+    JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp), rehearsal }));
   if (req.method === 'GET') {
+    if (path === '/' && !url.search) {
+      const { type, content } = designFiles.get('/shop');
+      return send(res, 200, type, content);
+    }
     if (path === '/') return send(res, 200, 'text/html; charset=utf-8', page);
     if (path === '/demo.css') return send(res, 200, 'text/css; charset=utf-8', css);
     if (path === '/demo.js') return send(res, 200, 'text/javascript; charset=utf-8', script);
+    if (path === '/storefront.js') return send(res, 200, 'text/javascript; charset=utf-8', storefront);
     if (path === '/workspace.js') return send(res, 200, 'text/javascript; charset=utf-8', workspace);
+    if (path === '/atelier-jacket.jpg') return send(res, 200, 'image/webp', atelierImages.get('/atelier-blazer.webp'));
     if (designFiles.has(path)) {
       const { type, content } = designFiles.get(path);
       return send(res, 200, type, content);
@@ -129,7 +157,14 @@ createServer(async (req, res) => {
       if (body.length > 4096) return json(413, { error: 'Запрос слишком большой.' });
     }
     const request = JSON.parse(body);
-    if (!mcp && !['analyze', 'analyze_message', 'draft', 'reset'].includes(request.action)) {
+    if (rehearsal && request.action === 'simulate_checkout') {
+      if (session.busy || session.payment?.status !== 'pending' || session.uncertain || session.operationConflict) {
+        return json(409, { ...snapshot(session), error: 'Сначала создайте и откройте ожидающий платёж.' });
+      }
+      mcp.settle(session.payment.id, request.outcome);
+      request.action = 'check';
+    }
+    if (!mcp && !journeyActions.has(request.action) && !['analyze', 'analyze_message', 'draft', 'reset'].includes(request.action)) {
       return json(503, { ...snapshot(session), error: 'Для тестовой оплаты запустите демо с токеном ЮKassa.' });
     }
     const requirement = requiredMcpCapability.get(request.action);

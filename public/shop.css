@@ -117,6 +117,12 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .display-copy h2 { font: 600 clamp(2.05rem, 4vw, 3.25rem)/.98 var(--display); text-wrap: balance; }
 .product-price { margin-block-start: 6px; font-size: 1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .display-selection .glass-action { grid-column: 2; }
+.shop-request {
+  --glass-fallback: #2c4637; --glass-light: rgb(59 85 67 / 97%); --glass-shade: rgb(35 60 43 / 96%);
+  color: white;
+}
+.display-selection #open-model { grid-column: 1 / -1; grid-row: 3; }
+.display-selection .shop-request { grid-row: 2; }
 
 .seller {
   width: min(100%, 930px); margin: clamp(44px, 8vw, 95px) auto 0; padding: clamp(20px, 4.5vw, 45px);

@@ -23,8 +23,10 @@ function applyState(session, state, operationEstimate = null) {
 }
 
 export function openOperationStore(path) {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  closeSync(openSync(path, 'a', 0o600));
+  if (path !== ':memory:') {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    closeSync(openSync(path, 'a', 0o600));
+  }
   const db = new DatabaseSync(path);
   db.exec(`
     PRAGMA busy_timeout = 5000;

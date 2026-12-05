@@ -1,4 +1,5 @@
 const MCP_URL = 'https://mcp.yookassa.ru/hackathon';
+const refundListAlias = 'get_refunds_list';
 const allowedTools = ['create_payment', 'get_payment', 'get_receipts', 'get_refunds', 'create_refund', 'get_refund'];
 
 async function readReply(response, id) {
@@ -144,7 +145,7 @@ export function createMcpClient(token, fetchMcp = fetch) {
         createPayment: readPayment && tools.has('create_payment'),
         readPayment,
         receipts: tools.has('get_receipts'),
-        createRefund: readPayment && readRefund && tools.has('get_refunds') && tools.has('create_refund'),
+        createRefund: readPayment && readRefund && (tools.has('get_refunds') || tools.has(refundListAlias)) && tools.has('create_refund'),
         readRefund,
       };
     },
@@ -162,8 +163,9 @@ export function createMcpClient(token, fetchMcp = fetch) {
     async callTool(name, args) {
       if (!allowedTools.includes(name)) throw new Error('Инструмент недоступен в демо.');
       const tools = await discoverTools();
-      if (!tools.has(name)) throw new Error(`В каталоге MCP ЮKassa нет инструмента ${name}.`);
-      return invoke(name, args);
+      const tool = name === 'get_refunds' && !tools.has(name) ? refundListAlias : name;
+      if (!tools.has(tool)) throw new Error('В каталоге MCP ЮKassa нет инструмента ' + name + '.');
+      return invoke(tool, args);
     },
   };
 }

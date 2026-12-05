@@ -87,3 +87,12 @@ test('после HTTP 404 клиент открывает новую сесси�
   assert.equal(sessions, 2);
   assert.equal(paymentCalls, 1);
 });
+
+test('конкурсное имя инструмента истории возвратов определяется по каталогу', async () => {
+  const { client, toolCalls } = catalogClient({
+    first: { tools: ['get_payment', 'get_refund', 'get_refunds_list', 'create_refund'] },
+  });
+  assert.equal((await client.capabilities()).createRefund, true);
+  await client.callTool('get_refunds', { payment_id: 'm076-test' });
+  assert.deepEqual(toolCalls, ['get_refunds_list']);
+});

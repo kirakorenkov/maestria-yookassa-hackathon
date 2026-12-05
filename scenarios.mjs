@@ -80,8 +80,12 @@ export const scenarios = [
   ...(order.afterPayment && { afterPayment: transcript(order.afterPayment, order.chat.length + 1) }),
 }));
 
+const jacket = scenarios.find(scenario => scenario.key === 'old-estimate');
+scenarios.push({ ...jacket, key: 'atelier-order', id: 'М-081', label: 'Заказ из каталога', fullJourney: true,
+  initialEstimate: { version: 2, total: jacket.previousEstimate.total, items: [jacket.estimate.items[0]] } });
+
 export const order = scenarios[0];
-export const scenarioList = scenarios.map(({ key, label, phase, id, title, description, estimate, previousEstimate, refundLine }) => ({
+export const scenarioList = scenarios.filter(scenario => !scenario.fullJourney).map(({ key, label, phase, id, title, description, estimate, previousEstimate, refundLine }) => ({
   key, label, phase, id, title, description, total: estimate.total,
   ...(previousEstimate && { previousTotal: previousEstimate.total }),
   ...(refundLine && { refundTotal: estimate.items.find(([item]) => item === refundLine)?.[1] }),
