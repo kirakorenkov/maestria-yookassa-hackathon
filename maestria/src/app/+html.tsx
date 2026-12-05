@@ -22,6 +22,7 @@ export default function Root({ children }: PropsWithChildren) {
             строки. Сохранённый на экран сайт открывается как приложение —
             для мастеров, которые заходят каждый день, это и есть приложение */}
         <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="stylesheet" href="/atelier/fonts.css" />
 
         {/**
          * Значок вкладки — бордовый с белой монограммой.

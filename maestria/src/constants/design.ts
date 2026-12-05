@@ -72,6 +72,7 @@ export const Palette = {
    * спорит с текстом, — но переживает дробный масштаб.
    */
   line: '#DCD6CF',
+  atelierPaper: '#F4F2EE',
   /** Разделители внутри карточки — ещё тише, но по той же причине не белые. */
   lineSoft: '#EAE5DF',
 
@@ -271,6 +272,7 @@ export const DarkPalette: ThemePalette = {
   // Та же причина, что в светлой теме: на дробном масштабе линия бледнеет,
   // и разница в треть ступени пропадает вовсе
   line: '#443C37',
+  atelierPaper: '#221E1C',
   lineSoft: '#332C28',
 
   // Доли сметы на тёмном: та же шкала, но от фона вверх, а не вниз
@@ -410,6 +412,7 @@ const WEB_FALLBACK =
 const font = (family: string) => (Platform.OS === 'web' ? family + WEB_FALLBACK : family);
 
 export const FontFamily = {
+  atelierDisplay: font("Cormorant Garamond, Georgia, serif"),
   /** Логотип «maestria» — строчными, вплотную. Только он. */
   logo: font('Outfit_500Medium'),
   regular: font('Onest_400Regular'),

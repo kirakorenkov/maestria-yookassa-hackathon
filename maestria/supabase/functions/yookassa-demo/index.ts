@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.108.1';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2.108.1/cors';
 import { createMcpClient } from './mcp.mjs';
+import { createModelClient } from './model.mjs';
 import { runPayment } from './payment.mjs';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -32,7 +33,7 @@ Deno.serve(async req => {
 
   try {
     const body = await req.json();
-    if (!body || !['view', 'create'].includes(body.action) ||
+    if (!body || !['view', 'create', 'analyze'].includes(body.action) ||
         typeof body.estimateId !== 'string' || !uuid.test(body.estimateId) || body.orderId !== demoOrder) {
       return json({ error: 'Тестовая оплата доступна только в выбранном заказе.' }, 404);
     }
@@ -59,6 +60,37 @@ Deno.serve(async req => {
     }
     const estimate = await currentEstimate();
     if (!estimate || estimate.id !== body.estimateId) return json({ error: 'Смета обновилась. Проверьте согласованную сумму.' }, 409);
+
+    if (body.action === 'analyze') {
+      const modelUrl = Deno.env.get('YOOKASSA_DEMO_MODEL_URL');
+      const modelName = Deno.env.get('YOOKASSA_DEMO_MODEL_NAME');
+      const modelKey = Deno.env.get('YOOKASSA_DEMO_MODEL_KEY');
+      if (!modelUrl || !modelName || !modelKey) return json({ error: 'Модель пока не подключена.' }, 503);
+
+      const { data: messages, error } = await client.from('messages').select('sender_id,text,hidden_for')
+        .eq('order_id', demoOrder).is('deleted_at', null)
+        .order('created_at', { ascending: false }).limit(24);
+      if (error) return json({ error: 'Не удалось прочитать переписку.' }, 502);
+      const chat = (messages ?? []).reverse()
+        .filter(message => message.text.trim() && !message.hidden_for?.includes(demoClient))
+        .map((message, index) => ({
+          id: index + 1,
+          author: message.sender_id === demoClient ? 'Клиент' : 'Мастер',
+          text: message.text.slice(0, 400),
+        }));
+      if (!chat.some(message => message.author === 'Клиент')) return json({ kind: 'none', evidence: null });
+      try {
+        const decide = createModelClient(modelUrl, modelName, modelKey);
+        const decision = await decide(chat);
+        const evidence = chat.find(message => message.id === decision?.evidence && message.author === 'Клиент');
+        if (evidence && (decision.kind === 'agreement' || decision.kind === 'condition')) {
+          return json({ kind: decision.kind, evidence: evidence.text });
+        }
+        return json({ kind: 'none', evidence: null });
+      } catch {
+        return json({ error: 'Qwen сейчас недоступна.' }, 502);
+      }
+    }
 
     // Сервисный ключ используется только для журнала. Заказ и смету выше
     // читаем с сессией клиента, сохраняя ограничения RLS.

@@ -1276,7 +1276,7 @@ const useStyles = makeStyles(({ P, T }) => ({
     marginTop: Space.xxl,
     padding: Space.md + 2,
     borderRadius: Radius.md,
-    backgroundColor: P.sand,
+    backgroundColor: P.atelierPaper,
     gap: Space.sm - 2,
   },
   sideTipTitle: { ...T.label, marginBottom: 2 },
@@ -1329,7 +1329,15 @@ const useStyles = makeStyles(({ P, T }) => ({
   gridGap: { borderColor: 'transparent', backgroundColor: 'transparent' },
 
   header: { marginBottom: Space.sm },
-  heading: T.h1,
+  heading: {
+    ...T.h1,
+    ...(Platform.OS === 'web' && {
+      fontFamily: FontFamily.atelierDisplay,
+      fontWeight: '600',
+      fontSize: 38,
+      lineHeight: 42,
+    }),
+  },
   corrected: { ...T.meta, fontSize: 13, color: P.muted, marginTop: Space.xs },
   count: { ...T.meta, marginTop: Space.xs },
 
