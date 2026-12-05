@@ -5,6 +5,9 @@ export const serviceCatalog = Object.freeze({
   suit_two: Object.freeze({ label: 'Пошив костюма-двойки', price: 20000, family: 'suit' }),
   suit_three: Object.freeze({ label: 'Пошив костюма-тройки', price: 25000, family: 'suit' }),
   jacket: Object.freeze({ label: 'Пошив пиджака', price: 18000, family: 'jacket' }),
+  trousers: Object.freeze({ label: 'Пошив брюк', price: 8000, family: 'trousers' }),
+  skirt: Object.freeze({ label: 'Пошив юбки', price: 8000, family: 'skirt' }),
+  dress: Object.freeze({ label: 'Пошив платья', price: 18000, family: 'dress' }),
 });
 
 export function suitProduct(text, history = []) {
@@ -23,13 +26,14 @@ export function canChangeEstimate(session) {
 }
 
 export function requestedService(text, history = []) {
-  const otherItem = /плать|юбк|брюк|пальто|рубашк|блуз/iu.test(text) && !/костюм|двойк|двоек|тройк|троек/iu.test(text);
-  let productId = /пиджак|жакет/iu.test(text) && !/костюм/iu.test(text) ? 'jacket' : otherItem ? null : suitProduct(text, history);
+  const named = /пиджак|жакет/iu.test(text) ? 'jacket' : /брюк|брюч|штаны|штан/iu.test(text) ? 'trousers' : /юбк/iu.test(text) ? 'skirt' : /плать/iu.test(text) ? 'dress' : null;
+  const otherItem = /пальто|рубашк|блуз/iu.test(text) && !/костюм|двойк|двоек|тройк|троек/iu.test(text);
+  let productId = !/костюм/iu.test(text) && named ? named : otherItem ? null : suitProduct(text, history);
   if (!productId && !otherItem && !/костюм/iu.test(text)) {
     const previous = history.findLast(line => line.author === 'Мастер');
     if (previous?.intent === 'new_item' && Object.hasOwn(serviceCatalog, previous.productId)) productId = previous.productId;
   }
-  const number = text.match(/(?:^|\s)(\d+)\s*(?:костюм|пиджак|жакет|штук|шт\b)/iu)?.[1];
+  const number = text.match(/(?:^|\s)(\d+)\s*(?:костюм|пиджак|жакет|пар|юбк|плать|брюк|штук|шт\b)/iu)?.[1];
   const words = text.match(/(?:^|\s)(один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять)(?:\s|$)/iu)?.[1]?.toLowerCase();
   const quantities = { один: 1, одну: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5, шесть: 6, семь: 7, восемь: 8, девять: 9, десять: 10 };
   const previous = history.findLast(line => line.author === 'Мастер');

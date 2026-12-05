@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createModelClient, newSession, runAgent } from './agent.mjs';
 import { scenarios } from './scenarios.mjs';
 
-const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-4b');
+const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
 const expected = new Map([
   ['condition', 'condition'], ['old-estimate', 'old_estimate'], ['no-reply', 'missing_consent'],
   ['paid-receipt', 'agreed'], ['declined', 'agreed'], ['partial-refund', 'agreed'],

@@ -99,3 +99,19 @@ test('количество сохраняется, когда клиент от�
   assert.equal(f.session.estimateOffer.quantity, 2);
   assert.equal(f.session.estimateOffer.total, 41800);
 });
+
+test('просьба сшить брюки получает цену брюк, а подгонка не подменяется пошивом', async t => {
+  const f = fixture(t, async () => ({ intent: 'new_item', productId: 'trousers', quantity: 1 }));
+  const reply = await converse(f.session, { text: 'Да, можно ещё брюки сшить?' }, f.deps);
+  assert.match(reply.text, /Пошив брюк/);
+  assert.ok(compact(reply.text).includes('8000₽'));
+  assert.ok(compact(reply.text).includes('9800₽'));
+  assert.doesNotMatch(reply.text, /какое.+изделие/iu);
+  assert.equal(f.session.estimateOffer.productId, 'trousers');
+  await converse(f.session, { text: 'Да, согласен' }, f.deps);
+  assert.equal(f.session.order.estimate.total, 9800);
+  const current = fixture(t, async () => ({ intent: 'estimate', productId: 'none', quantity: 1 }));
+  const quote = await converse(current.session, { text: 'Сколько стоит подгонка брюк?' }, current.deps);
+  assert.ok(compact(quote.text).includes('1800₽'));
+  assert.equal(current.session.estimateOffer, null);
+});
