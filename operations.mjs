@@ -1,7 +1,7 @@
 import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { canChangeEstimate, validateEstimateOffer } from './estimates.mjs';
+import { canChangeEstimate, isEstimateConsent, validateEstimateOffer } from './estimates.mjs';
 
 const emptyState = {
   approvedVersion: null, payment: null, paymentAttempt: null, uncertain: false,
@@ -55,13 +55,24 @@ export function openOperationStore(path) {
 
   function currentOrder(scenario) {
     const row = readEstimate.get(scenario.id);
-    return row ? JSON.parse(row.payload) : scenario;
+    if (!row) return scenario;
+    const order = JSON.parse(row.payload);
+    order.estimate.items = order.estimate.items.map(([label, value]) => [label.replace(/ · демо$/u, ''), value]);
+    return order;
   }
 
   return {
     currentOrder,
-    applyEstimate(session, offerId) {
+    applyEstimate(session, offerId, consentText) {
       const next = validateEstimateOffer(session, offerId);
+      if (consentText !== undefined) {
+        if (typeof consentText !== 'string' || !isEstimateConsent(consentText, session.estimateOffer)) throw new Error('Нужно согласие на предложенную стоимость.');
+        const lines = session.chat;
+        const id = Math.max(...lines.map(line => line.id ?? 0), 0) + 1;
+        next.chat = [...lines, { id, author: 'Клиент', time: '', text: consentText,
+          acceptedEstimateVersion: next.estimate.version, acceptedEstimateTotal: next.estimate.total },
+          { id: id + 1, author: 'Мастер', time: '', text: `Договорились! Добавил в заказ. Общая стоимость — ${new Intl.NumberFormat('ru-RU').format(next.estimate.total)} ₽.` }];
+      }
       db.exec('BEGIN IMMEDIATE');
       try {
         const actual = currentOrder(session.order);

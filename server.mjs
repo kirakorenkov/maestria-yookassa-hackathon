@@ -7,7 +7,8 @@ import { createModelClient, newSession, runAgent, snapshot } from './agent.mjs';
 import { openOperationStore, OperationConflictError } from './operations.mjs';
 import { scenarios } from './scenarios.mjs';
 import { summarizeOrders } from './refund.mjs';
-import { createMasterModelClient, runMasterAgent } from './master-agent.mjs';
+import { createMasterModelClient } from './master-agent.mjs';
+import { converse } from './conversation.mjs';
 
 const port = Number(process.env.PORT ?? 8787);
 const host = process.env.HOST ?? '127.0.0.1';
@@ -137,8 +138,8 @@ createServer(async (req, res) => {
       if (body.length > 4096) return json(413, { error: 'Запрос слишком большой.' });
     }
     const request = JSON.parse(body);
-    if (request.action === 'master_reply') {
-      await runMasterAgent(session, request, classifyMaster);
+    if (['chat_message', 'master_reply'].includes(request.action)) {
+      await converse(session, request, { classify: classifyMaster, decide, store: operationStore });
       return json(200, snapshot(session));
     }
     if (request.action === 'accept_estimate_change') {

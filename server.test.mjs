@@ -137,7 +137,9 @@ test('демо-мастер работает без MCP, не меняет за�
   assert.equal(state.paymentsEnabled, false);
   assert.equal(state.masterChat.at(-1).source, 'guard');
   assert.equal(state.masterChat.at(-1).intent, 'refuse');
-  for (const key of ['order', 'payment', 'refund', 'confirmed', 'last', 'journal']) assert.deepEqual(state[key], before[key]);
+  assert.equal(state.order.chat.at(-1).author, 'Мастер');
+  assert.deepEqual(state.order.estimate, before.order.estimate);
+  for (const key of ['payment', 'refund', 'confirmed', 'last', 'journal']) assert.deepEqual(state[key], before[key]);
   assert.equal((await httpCall(port, localHost, 'https://example.com', { action: 'master_reply', text: 'Здравствуйте' })).status, 403);
   assert.equal((await httpCall(port, localHost, undefined, undefined, '/master-agent.mjs')).status, 404);
 });

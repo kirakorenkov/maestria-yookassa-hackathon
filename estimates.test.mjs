@@ -37,7 +37,7 @@ test('подтверждённое добавление тройки увели�
   assert.equal(changed.estimate.total, 29500);
   assert.equal(changed.estimate.version, 4);
   assert.equal(changed.estimate.items.filter(([label]) => label.includes('костюма')).length, 1);
-  assert.throws(() => revisedOrder(changed, 'suit_two'), /уже включён/);
+  assert.throws(() => revisedOrder(changed, 'suit_two'), /уже включены/);
 });
 
 test('смета восстанавливается другим подключением и устаревшее предложение не применяется дважды', t => {

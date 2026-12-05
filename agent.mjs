@@ -73,7 +73,11 @@ export function createModelClient(url, model) {
 export const newSession = (scenario = order) => ({
   order: scenario, approvedVersion: null, payment: null, uncertain: false,
   chat: scenario.chat, afterPayment: scenario.afterPayment ?? [],
-  receipt: null, last: null, journal: [], busy: false,
+  receipt: null, last: (() => {
+    const line = scenario.chat.findLast(line => line.author === 'Клиент');
+    return line?.acceptedEstimateVersion === scenario.estimate.version && line?.acceptedEstimateTotal === scenario.estimate.total
+      ? { reason: 'agreed', evidenceId: line.id, paymentApprovalBlocked: false, message: 'Клиент согласовал эту сумму в переписке.' } : null;
+  })(), journal: [], busy: false,
   draft: null, refundOffer: null, refund: null, refundUncertain: false,
   paymentAttempt: null, refundAttempt: null, operationConflict: false, operationEstimate: null,
   masterChat: [],
@@ -193,9 +197,10 @@ async function analyzeAgreement(session, lines, decide, latest) {
     session.last = { reason: 'missing_consent', evidenceId: lines.at(-1).id, paymentApprovalBlocked: true,
       message: 'Повторите разбор последней реплики.' };
   }
-  const transcript = fromNewMessage ? currentMessageTranscript(session.order, lines.at(-1)) : lines;
+  const latestClient = lines.findLast(line => line.author === 'Клиент');
+  const transcript = fromNewMessage ? currentMessageTranscript(session.order, latestClient) : lines;
   const decision = await decide(transcript, 'agreement');
-  const latestId = fromNewMessage ? lines.at(-1).id : undefined;
+  const latestId = fromNewMessage ? latestClient?.id : undefined;
   const evidence = clientEvidence(transcript, decision, agreementKinds, latestId);
   let reason = 'missing_consent';
   if (evidence && decision.kind === 'condition') reason = 'condition';
@@ -205,6 +210,7 @@ async function analyzeAgreement(session, lines, decide, latest) {
       const acceptedTotal = Number(prices[0][1].replace(/\s/g, ''));
       reason = acceptedTotal === session.order.estimate.total ? 'agreed' : 'old_estimate';
     }
+    if (evidence.acceptedEstimateVersion === session.order.estimate.version && evidence.acceptedEstimateTotal === session.order.estimate.total) reason = 'agreed';
   }
   const paymentApprovalBlocked = fromNewMessage && reason !== 'agreed';
   const message = paymentApprovalBlocked ? 'Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.' : reasonText[reason];

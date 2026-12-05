@@ -17,10 +17,6 @@ const chatError = get('chat-error');
 const messageForm = get('message-form');
 const messageInput = get('client-message');
 const analyzeMessage = get('analyze-message');
-const masterPanel = get('master-panel');
-const masterInput = get('master-message');
-const masterSend = get('send-master');
-const masterError = get('master-error');
 let current;
 let busy = false;
 let paymentCapabilities;
@@ -52,10 +48,6 @@ window.addEventListener('pageshow', event => {
 function openPanel(panel, focusInput = false) {
   if (panel.open) return;
   panel.showModal();
-  if (panel === masterPanel) {
-    get('master-scroll').scrollTop = get('master-scroll').scrollHeight;
-    return;
-  }
   if (panel !== chat) return;
   const evidence = chatScroll.querySelector('.evidence');
   chatScroll.scrollTop = evidence ? chatScroll.scrollTop + evidence.getBoundingClientRect().top - chatScroll.getBoundingClientRect().top - 16 : chatScroll.scrollHeight;
@@ -224,7 +216,6 @@ function render(state) {
   renderCapabilities(paymentsEnabled);
   scenarioPicker.value = order.key;
   scenarioPicker.disabled = busy;
-  renderMaster(state);
   renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement: last?.reason === 'agreed' });
   renderJournal(journal, [...order.chat, ...(order.afterPayment ?? [])]);
   get('order-id').textContent = 'Заказ ' + order.id;
@@ -266,10 +257,10 @@ function render(state) {
   const refundCase = paid && Boolean(order.refundLine || canCheckRefund);
   const refundPaid = refund?.status === 'succeeded';
   const needsReview = operationConflict || uncertain || refundUncertain || canceled || refund?.status === 'canceled';
-  messageForm.hidden = paid && (!refundCase || Boolean(refund) || refundUncertain);
+  messageForm.hidden = false;
   messageInput.readOnly = busy;
   analyzeMessage.disabled = busy || !messageInput.value.trim();
-  analyzeMessage.textContent = busy ? 'Проверяем…' : 'Разобрать реплику';
+  analyzeMessage.textContent = busy ? 'Мастер отвечает…' : 'Отправить';
 
   const total = amount.format(order.estimate.total);
   const nextStage = operationConflict || uncertain || refundUncertain ? 'Нужна сверка' :
@@ -381,41 +372,6 @@ function render(state) {
   get('decline-card').hidden = order.key !== 'declined';
 }
 
-function renderMaster({ order, masterChat = [], estimateOffer }) {
-  get('master-context').textContent = `Заказ ${order.id} · смета ${order.estimate.version} · ${amount.format(order.estimate.total)}`;
-  get('master-empty').hidden = masterChat.length > 0;
-  const list = get('master-messages');
-  const changed = list.dataset.thread !== JSON.stringify(masterChat);
-  if (changed) {
-    list.dataset.thread = JSON.stringify(masterChat);
-    list.replaceChildren(...masterChat.map(line => {
-      const item = document.createElement('li');
-      item.className = 'message' + (line.author === 'Клиент' ? ' client' : '');
-      const info = document.createElement('p');
-      info.className = 'message-info';
-      const author = document.createElement('strong');
-      author.textContent = line.author;
-      info.append(author);
-      const text = document.createElement('p');
-      text.textContent = line.text;
-      item.append(info, text);
-      return item;
-    }));
-    get('master-scroll').scrollTop = get('master-scroll').scrollHeight;
-  }
-  masterInput.readOnly = busy;
-  masterSend.disabled = busy || !masterInput.value.trim();
-  masterSend.textContent = busy ? 'Ждём ответа…' : 'Написать мастеру';
-  get('estimate-offer').hidden = !estimateOffer;
-  if (estimateOffer) {
-    get('estimate-offer-details').textContent = `${estimateOffer.label}: ${amount.format(estimateOffer.price)}. ` +
-      `Итог: ${amount.format(estimateOffer.fromTotal)} → ${amount.format(estimateOffer.total)} · версия ${estimateOffer.version}.`;
-    get('estimate-offer-blocked').hidden = estimateOffer.canApply;
-    get('apply-estimate').disabled = busy || !estimateOffer.canApply;
-    get('apply-estimate').textContent = 'Применить смету на ' + amount.format(estimateOffer.total);
-  }
-}
-
 function apiPath(key) {
   return '/api/order' + (key ? '?case=' + encodeURIComponent(key) : '');
 }
@@ -425,7 +381,6 @@ async function submit(intent, details = {}) {
   busy = true;
   error.hidden = true;
   chatError.hidden = true;
-  masterError.hidden = true;
   render(current);
   try {
     const response = await fetch(apiPath(current.order.key), {
@@ -444,13 +399,9 @@ async function submit(intent, details = {}) {
   } catch (problem) {
     error.textContent = problem.message || 'Не удалось получить ответ. Попробуйте ещё раз.';
     error.hidden = false;
-    if (intent === 'analyze_message') {
+    if (['analyze_message', 'chat_message'].includes(intent)) {
       chatError.textContent = error.textContent;
       chatError.hidden = false;
-    }
-    if (['master_reply', 'accept_estimate_change'].includes(intent)) {
-      masterError.textContent = error.textContent;
-      masterError.hidden = false;
     }
     return false;
   } finally {
@@ -472,7 +423,6 @@ async function loadScenario(key) {
     if (!current) scenarioPicker.replaceChildren(...data.scenarios.map(scenario => new Option(scenario.label, scenario.key)));
     current = data;
     messageInput.value = '';
-    masterInput.value = '';
     if (data.paymentsEnabled && !paymentCapabilities && !capabilitiesLoading) void loadCapabilities();
     get('order-view').hidden = false;
     const url = new URL(location.href);
@@ -522,24 +472,12 @@ messageForm.addEventListener('submit', async event => {
   const paid = current.payment?.status === 'succeeded';
   const latest = () => (paid ? current.order.afterPayment : current.order.chat)?.at(-1);
   const previousId = latest()?.id;
-  const accepted = await submit('analyze_message', { text });
+  const accepted = await submit('chat_message', { text });
   if (accepted || (latest()?.id !== previousId && latest()?.text === text)) {
     messageInput.value = '';
     analyzeMessage.disabled = true;
+    chatScroll.scrollTop = chatScroll.scrollHeight;
   }
-});
-masterInput.addEventListener('input', () => { masterSend.disabled = busy || !masterInput.value.trim(); });
-get('master-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  const text = masterInput.value.trim();
-  if (!text || busy) return;
-  if (await submit('master_reply', { text })) {
-    masterInput.value = '';
-    masterSend.disabled = true;
-  }
-});
-get('apply-estimate').addEventListener('click', () => {
-  if (current?.estimateOffer) void submit('accept_estimate_change', { offerId: current.estimateOffer.id });
 });
 extra.addEventListener('click', () => submit('receipt'));
 check.addEventListener('click', () => submit('check'));
