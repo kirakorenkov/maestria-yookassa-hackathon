@@ -10,9 +10,10 @@ const paymentLabels = {
 const refundLabels = { pending: 'Возврат обрабатывается', succeeded: 'Часть суммы возвращена',
   canceled: 'Возврат отменён', uncertain: 'Требуется сверка возврата' };
 
-export function orderFacts({ order, payment, refund, refundOffer, refundUncertain, operationConflict, confirmed, last, journal = [] }) {
+export function orderFacts({ order, payment, refund, refundOffer, refundUncertain, operationConflict, confirmed, last, journal = [], journey }) {
   const amounts = [];
-  const previous = !confirmed && !payment && (!last || last.reason === 'old_estimate') ? order.previousEstimate : null;
+  const showPrevious = !order.fullJourney || journey?.step === 'revised';
+  const previous = showPrevious && !confirmed && !payment && (order.fullJourney || !last || last.reason === 'old_estimate') ? order.previousEstimate : null;
   const surcharge = order.estimate.items.find(([label]) => label === order.refundLine)?.[1];
   if (!operationConflict && payment?.status === 'succeeded' && typeof surcharge === 'number') {
     const paid = order.estimate.total;
