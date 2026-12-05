@@ -10,6 +10,23 @@ const paymentLabels = {
 const refundLabels = { pending: 'Возврат обрабатывается', succeeded: 'Часть суммы возвращена',
   canceled: 'Возврат отменён', uncertain: 'Требуется сверка возврата' };
 
+export function orderFacts({ order, payment, refund, refundOffer, refundUncertain, operationConflict, confirmed, last }) {
+  const amounts = [];
+  const previous = !confirmed && !payment && (!last || last.reason === 'old_estimate') ? order.previousEstimate : null;
+  const surcharge = order.estimate.items.find(([label]) => label === order.refundLine)?.[1];
+  if (!operationConflict && payment?.status === 'succeeded' && typeof surcharge === 'number') {
+    const paid = order.estimate.total;
+    const returned = refund?.status === 'succeeded';
+    const adjustment = refund?.total ?? refundOffer?.total ?? surcharge;
+    const canceled = refund?.status === 'canceled';
+    amounts.push(['Оплачено', paid], [returned ? 'Возвращено' : canceled ? 'Возврат отменён' : refundUncertain ? 'На сверке' : 'К возврату', adjustment],
+      [returned || canceled ? 'Оплачено за пошив' : 'Останется за пошив', canceled ? paid : paid - adjustment]);
+  } else if (previous && !operationConflict) {
+    amounts.push(['Клиент подтвердил', previous.total], ['Текущая смета', order.estimate.total]);
+  }
+  return { evidenceId: refundOffer?.evidenceId ?? last?.evidenceId ?? previous?.evidenceId, amounts };
+}
+
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
@@ -17,38 +34,83 @@ function element(tag, text, className) {
   return node;
 }
 
-function cardLink(title, description, href) {
-  const link = element('a', '', 'journey-card');
-  link.href = href;
-  link.append(element('h3', title), element('p', description));
+const cases = {
+  condition: 'Нужно уточнить условие клиента',
+  'no-reply': 'Подготовить напоминание',
+  'paid-receipt': 'Сверить оплату и найти чек',
+  declined: 'Проверить прежнюю ссылку',
+};
+
+function orderLink(scenario, label, className) {
+  const link = element('a', label, className);
+  link.href = '/?case=' + encodeURIComponent(scenario.key);
   return link;
 }
 
+function priceItem(label, value) {
+  const item = element('div');
+  item.append(element('dt', label), element('dd', amount.format(value)));
+  return item;
+}
+
+function jacketFeature(scenario) {
+  const feature = element('article', '', 'jacket-feature');
+  const copy = element('div', '', 'jacket-copy');
+  const prices = element('dl', '', 'jacket-prices');
+  prices.append(priceItem('Согласовано', scenario.previousTotal), priceItem('Новая цена', scenario.total));
+  const photo = element('img', '', 'jacket-photo');
+  photo.src = '/atelier-jacket.jpg';
+  photo.alt = '';
+  photo.width = 900;
+  photo.height = 675;
+  photo.fetchPriority = 'high';
+  copy.append(element('h2', 'Смета на жакет выросла'), prices, element('p', 'Ждём согласия клиента.'),
+    orderLink(scenario, 'Открыть заказ на жакет', 'primary'));
+  feature.append(copy, photo);
+  return feature;
+}
+
+function refundFeature(scenario) {
+  const feature = element('article', '', 'refund-feature');
+  const prices = element('dl', '', 'refund-prices');
+  prices.append(priceItem('Оплачено', scenario.total), priceItem('Останется за пошив', scenario.total - scenario.refundTotal));
+  feature.append(element('h2', scenario.label), element('p', 'После оплаты', 'refund-phase'),
+    element('p', amount.format(scenario.refundTotal), 'refund-amount'), element('p', 'к возврату за срочность', 'refund-note'),
+    prices, orderLink(scenario, 'Открыть возврат', 'refund-link'));
+  return feature;
+}
+
 export function renderMap(state) {
-  const phases = state.phases.map(phase => {
-    const section = element('section', '', 'journey-phase');
-    section.append(element('h2', phase));
-    for (const scenario of state.scenarios.filter(item => item.phase === phase)) {
-      section.append(cardLink(scenario.label, scenario.description, '/?case=' + scenario.key));
+  const jacket = state.scenarios.find(scenario => scenario.key === 'old-estimate');
+  const refund = state.scenarios.find(scenario => scenario.key === 'partial-refund');
+  get('map-highlights').replaceChildren(jacketFeature(jacket), refundFeature(refund));
+  const remaining = state.scenarios.filter(scenario => scenario !== jacket && scenario !== refund);
+  const phases = state.phases.filter(phase => remaining.some(scenario => scenario.phase === phase)).map(phase => {
+    const section = element('section', '', 'scenario-group');
+    const list = element('ul');
+    for (const scenario of remaining.filter(item => item.phase === phase)) {
+      const row = element('li');
+      const link = orderLink(scenario, '', 'scenario-row');
+      link.append(element('strong', scenario.label), element('span', cases[scenario.key] ?? scenario.description));
+      row.append(link);
+      list.append(row);
     }
-    if (phase === state.phases.at(-1)) {
-      section.append(cardLink('Сводка заказов', 'Проверенные оплаты, возвраты и итог по текущему запуску демо.', '/?view=summary'));
-    }
+    section.append(element('h3', phase), list);
     return section;
   });
-  get('journey').replaceChildren(...phases);
+  get('other-scenarios').replaceChildren(...phases);
   get('map-view').hidden = false;
 }
 
 export function renderSummary(summary) {
   const metrics = [
+    ['После возвратов', amount.format(summary.net)],
     ['Оплачено', amount.format(summary.paid)],
     ['Возвращено', amount.format(summary.refunded)],
-    ['После возвратов', amount.format(summary.net)],
     ['Ждут оплаты', String(summary.awaiting)],
   ];
   get('summary-metrics').replaceChildren(...metrics.map(([label, total]) => {
-    const item = element('div', '', 'card');
+    const item = element('div');
     item.append(element('dt', label), element('dd', total));
     return item;
   }));
