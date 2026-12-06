@@ -375,7 +375,8 @@ function render(state) {
   get('decision-caption').textContent = paid ? 'Оплата и возвраты' : 'Согласование сметы';
   const { evidenceId, amounts } = orderFacts(state);
   const stale = amounts.length === 2;
-  get('demo-mode').textContent = !paymentsEnabled ? 'Проверка переписки' : paymentCapabilities ?
+  get('purchases-link').hidden = state.publicPreview;
+  get('demo-mode').textContent = state.publicPreview ? 'Публичное демо · Qwen' : !paymentsEnabled ? 'Проверка переписки' : paymentCapabilities ?
     'ЮKassa · тестовый магазин' + (state.shopId ? ' ' + state.shopId : '') :
     capabilitiesError ? 'ЮKassa · подключение недоступно' : 'ЮKassa · проверяем подключение…';
   renderCapabilities(paymentsEnabled);
@@ -847,7 +848,8 @@ if (params.get('view') === 'purchases') {
     const response = await fetch(summary ? '/api/summary' : '/api/order');
     if (!response.ok) throw new Error();
     const data = await response.json();
-    get('demo-mode').textContent = data.paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
+    get('purchases-link').hidden = data.publicPreview;
+    get('demo-mode').textContent = data.publicPreview ? 'Публичное демо · Qwen' : data.paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
     if (summary) {
       document.title = 'Сводка заказов — Maestria';
       renderSummary(data);
