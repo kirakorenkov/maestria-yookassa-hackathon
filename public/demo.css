@@ -119,6 +119,8 @@ body:has(#order-view:not([hidden])) .site-footer { padding-right: max(0px, 84px 
 .return-link, .quiet { color: var(--muted); font-size: .8125rem; font-weight: 750; text-underline-offset: 4px; }
 .return-link { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .return-link:hover, .quiet:hover { color: var(--ink); text-decoration: underline; }
+.scenario-switch { display: grid; gap: 3px; width: min(100%, 208px); color: var(--muted); font-size: .75rem; font-weight: 750; }
+.scenario-switch select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font-size: .875rem; }
 .quiet { min-height: 44px; border: 0; background: transparent; text-align: left; }
 .order-head { align-items: baseline; margin-bottom: 20px; }
 .order-head h1 { font-size: 3rem; }
