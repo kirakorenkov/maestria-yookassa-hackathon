@@ -34,6 +34,7 @@ window.addEventListener('resize', fitChatViewport);
 fitChatViewport();
 let current;
 let busy = false;
+let activeIntent = null;
 let paymentCapabilities;
 let capabilitiesLoading = false;
 let capabilitiesError = false;
@@ -450,7 +451,7 @@ function render(state) {
   get('edit-estimate').disabled = busy;
   for (const control of get('estimate-editor').querySelectorAll('button,input')) control.disabled=busy;
   if (estimateEdit && (estimateEdit.orderId!==order.id || estimateEdit.version!==order.estimate.version)) { estimateEdit=null; get('estimate-editor').hidden=true; }
-  get('calculate-estimate').textContent = 'Составить смету';
+  get('calculate-estimate').textContent = busy && activeIntent === 'calculate_estimate' ? 'Qwen разбирает переписку…' : 'Составить смету';
   messageInput.placeholder = messageAuthor === 'Клиент' ? 'Сообщение клиента…' : 'Ответ мастера…';
   get('message-label').textContent = messageAuthor === 'Клиент' ? 'Сообщение клиента' : 'Сообщение мастера';
   for (const button of authorButtons) {
@@ -458,7 +459,7 @@ function render(state) {
     button.setAttribute('aria-pressed', String(button.dataset.chatAuthor === messageAuthor));
   }
   analyzeMessage.disabled = busy || !messageInput.value.trim();
-  analyzeMessage.textContent = busy ? 'Отправляем…' : 'Отправить';
+  analyzeMessage.textContent = busy && activeIntent === 'chat_message' ? 'Отправляем…' : 'Отправить';
 
   const total = amount.format(order.estimate.total);
   const nextStage = operationConflict || uncertain || refundUncertain ? 'Нужна сверка' :
@@ -617,12 +618,16 @@ document.addEventListener('visibilitychange', () => schedulePaymentUpdate(0));
 async function submit(intent, details = {}) {
   if (busy) return;
   const preparationKey = intent === 'confirm' ? paymentPreparationKey(current) : null;
+  activeIntent = intent;
   busy = true;
   error.hidden = true;
   chatError.hidden = true;
   render(current);
   try {
     const response = await postOrderAction(current, intent, details);
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      throw new Error('Сервер демо временно недоступен. Повторите действие через несколько секунд.');
+    }
     const data = await response.json();
     if (Object.hasOwn(data, 'capabilities')) {
       paymentCapabilities = data.capabilities;
@@ -714,6 +719,11 @@ get('confirm-refund').addEventListener('click', async () => {
   }
 });
 messageInput.addEventListener('input', () => { analyzeMessage.disabled = busy || !messageInput.value.trim(); });
+messageInput.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  if (!busy && messageInput.value.trim()) messageForm.requestSubmit();
+});
 get('calculate-estimate').addEventListener('click', async () => {
   if (await submit('calculate_estimate')) setWorkspaceView('details');
 });
