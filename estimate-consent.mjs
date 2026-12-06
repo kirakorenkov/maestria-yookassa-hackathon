@@ -40,7 +40,7 @@ export function sendEstimate(session) {
   if (session.estimateOffer) throw new Error('Сначала проверьте рассчитанные изменения сметы.');
   const { version, total, items } = session.order.estimate;
   if (!items.length || items.some(([,value]) => !Number.isSafeInteger(value) || value <= 0) || items.reduce((sum,[,value])=>sum+value,0)!==total) throw new Error('Проверьте позиции и цены сметы.');
-  const id=Math.max(...session.chat.map(line=>line.id??0),0)+1;
+  const id=Math.max(...[...session.chat, ...session.afterPayment].map(line => line.id ?? 0), 0) + 1;
   session.chat=[...session.chat,{id,author:'Мастер',time:'',source:'estimate',estimateVersion:version,estimateTotal:total,
     text:`Отправляю смету №${version} на ${new Intl.NumberFormat('ru-RU').format(total)} ₽. Подтвердите её или отклоните.`}];
   session.approvedVersion=null; session.draft=null;
@@ -51,7 +51,7 @@ export function respondEstimate(session, request) {
   const consent=estimateConsent(session);
   if (consent.status!=='waiting' || request.version!==consent.version || request.total!==consent.total || request.estimateMessageId!==consent.messageId) throw new Error('Откройте актуальную смету, которая ожидает ответа клиента.');
   if (!['accepted','rejected'].includes(request.decision)) throw new Error('Выберите подтверждение или отказ.');
-  const id=Math.max(...session.chat.map(line=>line.id??0),0)+1;
+  const id=Math.max(...[...session.chat, ...session.afterPayment].map(line => line.id ?? 0), 0) + 1;
   const accepted=request.decision==='accepted';
   session.chat=[...session.chat,{id,author:'Клиент',time:'',source:'estimate_decision',decision:request.decision,
     estimateMessageId:consent.messageId,estimateVersion:consent.version,estimateTotal:consent.total,

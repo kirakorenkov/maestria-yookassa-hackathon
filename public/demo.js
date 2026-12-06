@@ -164,12 +164,9 @@ const receiptStatus = {
   unavailable: 'ЮKassa пока не вернула тестовый чек.',
 };
 
-function renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement, estimateOffer, refundOffer, refund, refundUncertain, last }) {
+function renderMessages(order, { evidenceId, paid, stale, estimateOffer, refundOffer, refund, refundUncertain, last }) {
   get('review-content').replaceChildren();
   const lines = [...order.chat];
-  if (confirmed && !hasCurrentAgreement) {
-    lines.push({ author: 'Клиент', time: '', text: 'Подтверждаю смету на ' + amount.format(order.estimate.total) + '.' });
-  }
   if (paid && order.afterPayment) lines.push(...order.afterPayment);
   get('messages').replaceChildren(...lines.map(line => {
     const item = document.createElement('li');
@@ -352,7 +349,7 @@ function renderJournal(events, lines) {
     const body = document.createElement('div');
     const name = document.createElement('code');
     const result = document.createElement('p');
-    const evidence = event.evidenceId && lines.find(line => line.id === event.evidenceId);
+    const evidence = event.evidenceId && lines.findLast(line => line.id === event.evidenceId);
     details.dataset.event = `${index}-${event.tool}-${event.result}`;
     details.open = previous.get(details.dataset.event) ?? (index === latestQwen);
     summary.textContent = eventLabels[event.tool] ?? (event.tool === 'Qwen' ?
@@ -403,7 +400,7 @@ function render(state) {
   currentScenario.textContent = order.label ?? '';
   currentScenario.hidden = Boolean(order.purchaseReceipt);
   const chatPosition = chatScroll.scrollTop;
-  renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement: last?.reason === 'agreed', estimateOffer: state.estimateOffer,
+  renderMessages(order, { evidenceId, paid, stale, estimateOffer: state.estimateOffer,
     refundOffer, refund, refundUncertain, last });
   renderConsent(state);
   chatScroll.scrollTop = chatPosition;
@@ -515,7 +512,7 @@ function render(state) {
     canceled ? 'ЮKassa подтвердила отмену. Можно открыть новую ссылку на ту же сумму.' :
     awaiting ? (payment.status === 'pending' && payment.call === 'get_payment'
       ? 'ЮKassa ещё ждёт оплату. Если карта не прошла, попробуйте другую по той же ссылке.'
-      : 'После оплаты в ЮKassa статус обновится здесь автоматически.') :
+      : 'Оплатите в новой вкладке ЮKassa и вернитесь к этому заказу. Статус обновится автоматически.') :
     draftAvailable ? 'Клиент ещё не подтвердил цену. Можно подготовить черновик напоминания.' :
     stale || last?.reason === 'agreed' ? '' : last?.message ?? '';
 
