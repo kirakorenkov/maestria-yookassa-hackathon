@@ -1,0 +1,39 @@
+name: Retire Maestria site
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  retire:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: maestriashop-production
+    steps:
+      - name: Отключить приложение, сохранив предыдущую версию
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_NAME: ${{ secrets.DEPLOY_USER }}
+          PINS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/retired"
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$PINS" > "$RUNNER_TEMP/known_hosts"
+          cat > "$RUNNER_TEMP/retired/index.html" <<'HTML'
+          <!doctype html>
+          <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Maestria</title><body><main><h1>Сайт Maestria отключён</h1></main></body></html>
+          HTML
+          cp "$RUNNER_TEMP/retired/index.html" "$RUNNER_TEMP/retired/home.html"
+          cp "$RUNNER_TEMP/retired/index.html" "$RUNNER_TEMP/retired/404.html"
+          chmod 755 "$RUNNER_TEMP/retired"
+          chmod 644 "$RUNNER_TEMP/retired/"*.html
+          ssh_opts=(-i "$RUNNER_TEMP/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts")
+          base="${DEPLOY_PATH%/}"
+          target="$base/releases/disabled-$GITHUB_RUN_ID"
+          ssh "${ssh_opts[@]}" "$USER_NAME@$HOST" "test -L '$base/current' && mkdir -m 755 '$target'"
+          rsync -az -e "ssh ${ssh_opts[*]}" "$RUNNER_TEMP/retired/" "$USER_NAME@$HOST:$target/"
+          ssh "${ssh_opts[@]}" "$USER_NAME@$HOST" "test -s '$target/index.html' && ln -sfn '$target' '$base/current'"
+          curl --fail --silent --show-error --retry 3 "https://maestriashop.ru/?retired=$GITHUB_RUN_ID" | grep -q 'Сайт Maestria отключён'
