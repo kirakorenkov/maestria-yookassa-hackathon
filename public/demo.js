@@ -11,7 +11,7 @@ const extra = get('extra');
 const refundReview = get('refund-review');
 let workspaceView = 'chat';
 let estimateEdit = null;
-const currentScenario = get('current-scenario');
+const scenarioPicker = get('scenario-picker');
 const chat = get('chat-panel');
 const chatScroll = get('chat-scroll');
 const chatError = get('chat-error');
@@ -397,8 +397,9 @@ function render(state) {
     'ЮKassa · тестовый магазин' + (state.shopId ? ' ' + state.shopId : '') :
     capabilitiesError ? 'ЮKassa · подключение недоступно' : 'ЮKassa · проверяем подключение…';
   renderCapabilities(paymentsEnabled);
-  currentScenario.textContent = order.label ?? '';
-  currentScenario.hidden = Boolean(order.purchaseReceipt);
+  get('scenario-switch').hidden = Boolean(order.purchaseReceipt);
+  scenarioPicker.value = order.key;
+  scenarioPicker.disabled = busy;
   const chatPosition = chatScroll.scrollTop;
   renderMessages(order, { evidenceId, paid, stale, estimateOffer: state.estimateOffer,
     refundOffer, refund, refundUncertain, last });
@@ -409,7 +410,7 @@ function render(state) {
   get('order-id').textContent = order.purchaseReceipt ? 'Чек №' + (order.purchaseReceipt.number ?? order.purchaseReceipt.id) : 'Заказ ' + order.id;
   get('order-title').textContent = order.purchaseReceipt ? 'Покупка' : order.title;
   get('order-back').href = order.purchaseReceipt ? '/?view=purchases' : '/';
-  get('order-back').textContent = order.purchaseReceipt ? '← Все покупки' : '← Выбрать сценарий';
+  get('order-back').textContent = order.purchaseReceipt ? '← Все покупки' : '← Все сценарии';
   get('map-link').removeAttribute('aria-current'); get('purchases-link').removeAttribute('aria-current');
   get(order.purchaseReceipt ? 'purchases-link' : 'map-link').setAttribute('aria-current','page');
   get('chat-context').textContent = order.purchaseReceipt ? 'Чек №' + (order.purchaseReceipt.number ?? order.purchaseReceipt.id) + ' · ' + order.estimate.items.length + ' поз. · ' + amount.format(order.estimate.total) : 'Переписка с клиентом · учебный заказ';
@@ -675,6 +676,8 @@ async function submit(intent, details = {}) {
   }
 }
 
+scenarioPicker.addEventListener('change', () => void loadScenario(scenarioPicker.value));
+
 async function loadScenario(key) {
   if (busy || (key && key === current?.order.key)) return;
   const previousKey = current?.order.key;
@@ -685,8 +688,21 @@ async function loadScenario(key) {
     const response = await fetch(apiPath(key));
     if (!response.ok) throw new Error();
     const data = await response.json();
+    if (!scenarioPicker.options.length) {
+      scenarioPicker.replaceChildren(...data.phases.map(phase => {
+        const group = document.createElement('optgroup');
+        group.label = phase;
+        group.append(...data.scenarios.filter(scenario => scenario.phase === phase)
+          .map(scenario => new Option(scenario.label, scenario.key)));
+        return group;
+      }));
+    }
     current = data;
     messageInput.value = '';
+    messageAuthor = 'Клиент';
+    chatError.hidden = true;
+    setWorkspaceView('chat');
+    chatScroll.scrollTop = 0;
     if (data.paymentsEnabled && !paymentCapabilities && !capabilitiesLoading) void loadCapabilities();
     get('order-view').hidden = false;
     get('reset').hidden ||= Boolean(data.order.purchaseReceipt);
