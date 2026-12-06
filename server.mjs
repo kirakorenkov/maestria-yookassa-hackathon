@@ -256,7 +256,7 @@ createServer(async (req, res) => {
     if (requirement) {
       const [capability, error] = requirement;
       try {
-        capabilities = await mcp.capabilities({ refresh: true });
+        capabilities = await mcp.capabilities({ refresh: request.action !== 'check' || request.automatic !== true });
       } catch {
         return json(502, { ...snapshot(session), capabilities: null, error: 'Не удалось получить каталог MCP ЮKassa.' });
       }

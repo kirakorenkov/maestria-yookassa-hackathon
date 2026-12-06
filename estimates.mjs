@@ -101,7 +101,7 @@ export function validateEstimateOffer(session, id) {
   if (offer.fromVersion !== session.order.estimate.version || offer.fromTotal !== session.order.estimate.total) {
     throw new Error('Смета изменилась. Запросите новый расчёт.');
   }
-  if (offer.kind === 'manual') return manuallyEditedOrder(session, offer.items);
+  if (offer.kind === 'manual') return manuallyEditedOrder(session, offer.rows ?? offer.items);
   if (offer.kind === 'calculated') {
     if (offer.selection.issues?.length) throw new Error(offer.selection.issues.join(' '));
     if (!offer.canApply || offer.unpriced.length) throw new Error('Укажите недостающие цены или измените состав сметы.');
@@ -182,21 +182,30 @@ export function priceCalculatedOffer(session, id, prices) {
 // Manual row amounts are provided explicitly by the master, never by the model.
 function manuallyEditedOrder(session, rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 10) throw new Error('В смете должно быть от 1 до 10 позиций.');
-  const items = rows.map(row => {
-    if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== 'string' || !row[0].trim() || row[0].length > 120 || !Number.isSafeInteger(row[1]) || row[1] <= 0 || row[1] > 10000000) throw new Error('Укажите название и целую стоимость позиции в рублях.');
-    return [row[0].trim(), row[1]];
+  const originalNames = new Set(session.order.estimate.items.map(([name]) => name));
+  const edits = rows.map(row => {
+    if (!Array.isArray(row) || ![2, 3].includes(row.length) || typeof row[0] !== 'string' || !row[0].trim() || row[0].length > 120 || !Number.isSafeInteger(row[1]) || row[1] <= 0 || row[1] > 10000000) throw new Error('Укажите название и целую стоимость позиции в рублях.');
+    const [label, price, original] = row;
+    const name = label.trim();
+    const originalName = row.length === 2 ? (originalNames.has(name) ? name : null) : original;
+    if (originalName !== null && !originalNames.has(originalName)) throw new Error('Позиция в исходной смете изменилась.');
+    return { name, price, originalName };
   });
-  if (new Set(items.map(([name])=>name.toLowerCase())).size !== items.length) throw new Error('Названия позиций не должны повторяться.');
-  const names = new Set(items.map(([name])=>name));
-  const removed = new Set(expandRemovedItems(session.order, session.order.estimate.items.filter(([name])=>!names.has(name)).map(([name])=>name)));
-  const kept = items.filter(([name])=>!removed.has(name));
+  if (new Set(edits.map(({ name }) => name.toLowerCase())).size !== edits.length) throw new Error('Названия позиций не должны повторяться.');
+  const retained = edits.filter(({ originalName }) => originalName !== null);
+  const renamed = new Map(retained.map(({ originalName, name }) => [originalName, name]));
+  if (renamed.size !== retained.length) throw new Error('Исходные позиции не должны повторяться.');
+  const removed = new Set(expandRemovedItems(session.order, [...originalNames].filter(name => !renamed.has(name))));
+  const kept = edits.filter(({ originalName }) => !removed.has(originalName)).map(({ name, price }) => [name, price]);
   const total = kept.reduce((sum,[,price])=>sum+price,0);
   if (!kept.length || !Number.isSafeInteger(total) || total > 10000000) throw new Error('Проверьте итог сметы: от 1 до 10 000 000 ₽.');
   const next = structuredClone(session.order);
   next.previousEstimate = { total: next.estimate.total };
   next.estimate = { ...next.estimate, version: next.estimate.version + 1, items: kept, total,
     baseItems: structuredClone(kept), additions: [], customItems: [],
-    itemDependencies: Object.fromEntries(Object.entries(next.estimate.itemDependencies ?? {}).filter(([child,parent])=>names.has(child)&&names.has(parent)&&!removed.has(child)&&!removed.has(parent))) };
+    itemDependencies: Object.fromEntries(Object.entries(next.estimate.itemDependencies ?? {})
+      .filter(([child, parent]) => renamed.has(child) && renamed.has(parent) && !removed.has(child) && !removed.has(parent))
+      .map(([child, parent]) => [renamed.get(child), renamed.get(parent)])) };
   delete next.estimate.demoSuit;
   next.chat = [...session.chat, { id: Math.max(0,...session.chat.map(line=>line.id??0))+1,
     author:'Мастер', time:'', source:'estimate', estimateVersion:next.estimate.version, estimateTotal:total,
@@ -208,5 +217,5 @@ export function createManualEstimateOffer(session, request) {
   if (request.version !== session.order.estimate.version || request.total !== session.order.estimate.total || (request.offerId ?? null) !== (session.estimateOffer?.id ?? null)) throw new Error('Смета изменилась. Откройте редактор заново.');
   const next = manuallyEditedOrder(session, request.items);
   return { id:randomUUID(), kind:'manual', fromVersion:session.order.estimate.version, fromTotal:session.order.estimate.total,
-    version:next.estimate.version, items:next.estimate.items, total:next.estimate.total, canApply:true };
+    version:next.estimate.version, items:next.estimate.items, rows:structuredClone(request.items), total:next.estimate.total, canApply:true };
 }

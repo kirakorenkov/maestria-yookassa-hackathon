@@ -438,7 +438,7 @@ export async function runAgent(session, request, decide, callTool, operationStor
       session.payment = checked;
       session.uncertain = false;
       if (changed) operationStore?.save(session, { reconciliation: true });
-      log(session, 'get_payment', payment.status, paymentStarted);
+      if (request.automatic !== true || changed) log(session, 'get_payment', payment.status, paymentStarted);
     }
     return snapshot(session);
   } finally {

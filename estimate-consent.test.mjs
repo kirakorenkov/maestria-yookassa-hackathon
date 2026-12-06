@@ -35,6 +35,20 @@ test('Подтверждаю после сметы принимается, ус�
  await assert.rejects(runAgent(s,{action:'confirm',version:s.order.estimate.version},null,()=>assert.fail('MCP')),/Клиент должен подтвердить/);
  const other=session();sendEstimate(other);await converse(other,{text:'Подтверждаю, если успеете'},{});syncEstimateConsent(other);assert.equal(estimateConsent(other).status,'needs_review');
 });
+test('Благодарность сохраняет явное согласие, новая договорённость требует проверки', async () => {
+  const s = session();
+  sendEstimate(s);
+  respondEstimate(s, request(s));
+  const accepted = estimateConsent(s);
+  await converse(s, { author: 'Мастер', text: 'Спасибо, начинаем работу.' }, {});
+  syncEstimateConsent(s);
+  assert.deepEqual(estimateConsent(s), accepted);
+  assert.equal(s.last.paymentApprovalBlocked, false);
+  await converse(s, { author: 'Клиент', text: 'Спасибо, добавьте подкладку.' }, {});
+  syncEstimateConsent(s);
+  assert.equal(estimateConsent(s).status, 'needs_review');
+  assert.equal(s.last.paymentApprovalBlocked, true);
+});
 test('решение переживает восстановление переписки, не выдаёт финансовое разрешение само по себе',t=>{
  const dir=mkdtempSync(join(tmpdir(),'consent-'));const path=join(dir,'store.sqlite');t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const s=session();sendEstimate(s);respondEstimate(s,request(s));let store=openOperationStore(path);store.saveChat('client',s);store.close();

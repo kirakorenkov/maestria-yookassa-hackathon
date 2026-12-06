@@ -3,7 +3,6 @@ import { amount, orderFacts, paymentAmounts, renderMap, renderSummary } from './
 const get = id => document.getElementById(id);
 const action = get('action');
 const pay = get('pay');
-const check = get('check');
 const stage = get('stage');
 const message = get('assistant-message');
 const error = get('error');
@@ -38,6 +37,9 @@ let busy = false;
 let paymentCapabilities;
 let capabilitiesLoading = false;
 let capabilitiesError = false;
+let paymentTimer;
+let checkingPayment = false;
+const preparationFailures = new Set();
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const content = get('content');
@@ -287,7 +289,7 @@ function renderConsent(state) {
     card.append(controls);
   } else {
     card.append(node('h3',consent.status==='accepted'?'Клиент подтвердил смету':consent.status==='rejected'?'Клиент отклонил смету':'Условия требуют уточнения'));
-    card.append(node('p',consent.status==='accepted'?amount.format(consent.total)+' · можно подготовить оплату.':'Обсудите изменения. Мастер составит и отправит новую смету.','meta'));
+    card.append(node('p',consent.status==='accepted'?amount.format(consent.total)+' · ссылка на оплату появится в заказе.':'Обсудите изменения. Мастер составит и отправит новую смету.','meta'));
     const button=node('button',consent.status==='accepted'?'Перейти к оплате':'Обсудить изменения','secondary');button.type='button';button.dataset.consentNavigate=consent.status==='accepted'?'details':'chat';card.append(button);
   }
   get('messages').append(card);
@@ -422,7 +424,7 @@ function render(state) {
   const awaiting = Boolean(payment && !paid && !canceled && !uncertain);
   const retry = canceled && !uncertain;
   const receiptAction = paid && receipt?.status !== 'succeeded';
-  const canPay = awaiting && !operationConflict && payment.status === 'pending' && canRunAction('check');
+  const canPay = awaiting && !operationConflict && payment.status === 'pending' && Boolean(payment.link);
   const reconcilePayment = uncertain && canCheckPayment;
   const reconcileRefund = refundUncertain && canCheckRefund;
 
@@ -482,14 +484,14 @@ function render(state) {
     amount.format(operationEstimate.total) + '. Сверьте её перед новой оплатой.' :
     refundUncertain ? (reconcileRefund ? 'Сохранён ID возврата. Проверьте его статус.' :
       'Результат возврата неизвестен. Сверьте операцию в тестовом магазине.') :
-    uncertain ? (reconcilePayment ? 'Сохранён ID платежа. Проверьте его статус.' :
+    uncertain ? (reconcilePayment ? 'Сверяем платёж с ЮKassa по сохранённому номеру.' :
       'Результат создания платежа неизвестен. Сверьте его в тестовом магазине.') :
     paid ? 'ЮKassa подтвердила тестовую оплату на ' + amount.format(order.estimate.total) + '.' +
       (receipt ? ' ' + receiptStatus[receipt.status] : '') :
     canceled ? 'ЮKassa подтвердила отмену. Можно открыть новую ссылку на ту же сумму.' :
     awaiting ? (payment.status === 'pending' && payment.call === 'get_payment'
       ? 'ЮKassa ещё ждёт оплату. Если карта не прошла, попробуйте другую по той же ссылке.'
-      : 'После оплаты на странице ЮKassa вернитесь сюда и проверьте статус.') :
+      : 'После оплаты в ЮKassa статус обновится здесь автоматически.') :
     draftAvailable ? 'Клиент ещё не подтвердил цену. Можно подготовить черновик напоминания.' :
     stale || last?.reason === 'agreed' ? '' : last?.message ?? '';
 
@@ -505,7 +507,11 @@ function render(state) {
       message.textContent = last.message;
     }
   }
-  if (!paid && !payment) message.textContent = state.estimateOffer ? 'Проверьте расчёт и отправьте смету клиенту. Оплата появится после его подтверждения.' : consentStatus !== 'unsent' ? last?.message ?? '' : 'Мастер составляет смету и отправляет её. Клиент подтверждает или отклоняет в переписке.';
+  if (!payment && !uncertain && !operationConflict) {
+    message.textContent = state.estimateOffer ? 'Проверьте расчёт и отправьте смету клиенту. Оплата появится после его подтверждения.' :
+      consentStatus === 'accepted' ? 'Готовим ссылку на оплату в ЮKassa.' :
+      consentStatus !== 'unsent' ? last?.message ?? '' : 'Мастер составляет смету и отправляет её. Клиент подтверждает или отклоняет в переписке.';
+  }
   if (refund?.status === 'canceled') message.textContent += ' ЮKassa сообщила об отмене возврата.';
   if (last && !paymentsEnabled && !stale) {
     message.textContent = [message.textContent, 'Тестовый магазин не подключён.'].filter(Boolean).join(' ');
@@ -515,24 +521,11 @@ function render(state) {
   get('draft').hidden = !draft;
   get('draft').textContent = draft ? 'Черновик для мастера: ' + draft : '';
 
-  let actionName = last || confirmed ? 'confirm' : 'analyze';
-  let actionLabel = last || confirmed ? 'Создать ссылку на оплату' : 'Проверить согласие клиента';
-  if (last?.reason === 'agreed') actionLabel = 'Создать ссылку на ' + total;
-  if (stale && last) {
-    actionName = 'get_consent';
-    actionLabel = 'Добавить согласие клиента';
-  }
-  if (draftAvailable) {
-    actionName = draft ? 'confirm' : 'draft';
-    actionLabel = draft ? 'Подтвердить от лица клиента' : 'Подготовить напоминание';
-  }
+  let actionName = '';
+  let actionLabel = '';
   if (retry) {
     actionName = 'retry';
     actionLabel = 'Создать новую ссылку';
-  }
-  if (paid) {
-    actionName = receiptAction ? 'receipt' : '';
-    actionLabel = 'Проверить тестовый чек';
   }
   if (refundCase) {
     actionName = refund?.status === 'pending' || reconcileRefund ? 'check_refund' :
@@ -540,7 +533,11 @@ function render(state) {
     actionLabel = actionName === 'check_refund' ? 'Проверить возврат' :
       refundOffer ? 'Посмотреть возврат' : 'Открыть переписку';
   }
-  if (!paid && !payment) { actionName = consentStatus === 'accepted' ? 'confirm' : ['waiting','rejected','needs_review'].includes(consentStatus) ? 'get_consent' : ''; actionLabel = consentStatus === 'accepted' ? 'Создать ссылку на ' + total : 'Открыть переписку'; }
+  if (!payment) {
+    actionName = consentStatus === 'accepted' && preparationFailures.has(paymentPreparationKey(state)) ? 'confirm' :
+      ['waiting', 'rejected', 'needs_review'].includes(consentStatus) ? 'get_consent' : '';
+    actionLabel = actionName === 'confirm' ? 'Повторить подготовку оплаты' : 'Открыть переписку';
+  }
   const blocked = (operationConflict && actionCapabilities[actionName] && actionName !== 'check_refund') ||
     (last?.paymentApprovalBlocked && ['confirm', 'retry'].includes(actionName));
   action.hidden = Boolean(state.estimateOffer) || awaiting || uncertain || (refundUncertain && !reconcileRefund) || blocked || !actionName || !canRunAction(actionName);
@@ -553,35 +550,74 @@ function render(state) {
   extra.textContent = 'Проверить тестовый чек';
   pay.hidden = !canPay;
   if (canPay) pay.href = payment.link;
-  check.hidden = (!awaiting && !reconcilePayment) || !canRunAction('check');
-  check.disabled = busy;
-  check.dataset.busy = String(busy && action.hidden);
-  check.className = canPay ? 'secondary' : 'primary';
-  check.textContent = busy ? 'Проверяем…' : 'Проверить оплату';
   reset.hidden = !journal.length || !canRestart;
   reset.disabled = busy;
   reset.textContent = payment || refund ? 'Сбросить разбор' : 'Начать заново';
   if (order.purchaseReceipt) reset.hidden = true;
-  get('test-cards').hidden = !canPay;
-  get('decline-card').hidden = order.key !== 'declined';
+  schedulePaymentUpdate();
 }
 
 function apiPath(key) {
   return key?.startsWith('purchase:') ? '/api/order?purchase=' + encodeURIComponent(key.slice(9)) : '/api/order' + (key ? '?case=' + encodeURIComponent(key) : '');
 }
 
+function paymentPreparationKey(state) {
+  return JSON.stringify([state.order.key, state.order.estimate.version, state.estimateConsent?.messageId]);
+}
+
+function schedulePaymentUpdate(delay = 3000) {
+  clearTimeout(paymentTimer);
+  if (!current?.paymentsEnabled || busy || checkingPayment || document.hidden) return;
+  const { payment, uncertain, operationConflict, estimateConsent, estimateOffer, order } = current;
+  if (!order.purchaseReceipt && current.canCheckPayment && canRunAction('check') &&
+      (uncertain || ['pending', 'waiting_for_capture'].includes(payment?.status))) {
+    paymentTimer = setTimeout(refreshPaymentStatus, delay);
+  } else if (!payment && !uncertain && !operationConflict && !estimateOffer && !current.last?.paymentApprovalBlocked &&
+      estimateConsent?.status === 'accepted' && canRunAction('confirm') && !preparationFailures.has(paymentPreparationKey(current))) {
+    paymentTimer = setTimeout(() => void submit('confirm'), 0);
+  }
+}
+
+function postOrderAction(state, intent, details = {}) {
+  return fetch(apiPath(state.order.key), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: intent, version: state.order.estimate.version, ...details }),
+  });
+}
+
+async function refreshPaymentStatus() {
+  if (busy || document.hidden) return;
+  const state = current;
+  checkingPayment = true;
+  try {
+    const response = await postOrderAction(state, 'check', { automatic: true });
+    const data = await response.json();
+    if (response.ok && !busy && current === state && data.order) {
+      current = data;
+      if (data.payment?.status === 'succeeded') error.hidden = true;
+      render(current);
+    }
+  } catch {
+    // Keep the last confirmed state while the connection recovers.
+  } finally {
+    checkingPayment = false;
+    schedulePaymentUpdate();
+  }
+}
+
+window.addEventListener('focus', () => schedulePaymentUpdate(0));
+document.addEventListener('visibilitychange', () => schedulePaymentUpdate(0));
+
 async function submit(intent, details = {}) {
   if (busy) return;
+  const preparationKey = intent === 'confirm' ? paymentPreparationKey(current) : null;
   busy = true;
   error.hidden = true;
   chatError.hidden = true;
   render(current);
   try {
-    const response = await fetch(apiPath(current.order.key), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: intent, version: current.order.estimate.version, ...details }),
-    });
+    const response = await postOrderAction(current, intent, details);
     const data = await response.json();
     if (Object.hasOwn(data, 'capabilities')) {
       paymentCapabilities = data.capabilities;
@@ -594,8 +630,13 @@ async function submit(intent, details = {}) {
       }
     }
     if (!response.ok) throw new Error(data.error);
+    if (preparationKey && !current.payment && !current.uncertain) {
+      throw new Error('Ссылка на оплату ещё не готова. Повторите подготовку.');
+    }
+    if (preparationKey) preparationFailures.delete(preparationKey);
     return true;
   } catch (problem) {
+    if (preparationKey) preparationFailures.add(preparationKey);
     error.textContent = problem.message || 'Не удалось получить ответ. Попробуйте ещё раз.';
     error.hidden = false;
     if (['analyze_message', 'chat_message', 'calculate_estimate', 'price_estimate', 'accept_estimate_change', 'prepare_chat_refund', 'confirm_refund', 'check_refund'].includes(intent)) {
@@ -669,20 +710,22 @@ get('confirm-refund').addEventListener('click', async () => {
 });
 messageInput.addEventListener('input', () => { analyzeMessage.disabled = busy || !messageInput.value.trim(); });
 get('calculate-estimate').addEventListener('click', async () => {
-  messageAuthor='Мастер';
   if (await submit('calculate_estimate')) setWorkspaceView('details');
 });
 get('prepare-chat-refund').addEventListener('click', async () => {
   if (await submit('prepare_chat_refund') && current.refundOffer) openRefundConfirmation();
 });
-get('send-estimate').addEventListener('click', async()=>{messageAuthor='Мастер';if(await submit('send_estimate')){setWorkspaceView('chat');chatScroll.scrollTop=chatScroll.scrollHeight;}});
+get('send-estimate').addEventListener('click', async()=>{if(await submit('send_estimate')){setWorkspaceView('chat');chatScroll.scrollTop=chatScroll.scrollHeight;}});
 async function handleReviewAction(event) {
   if(event.target.closest('[data-edit-estimate]')) { openEstimateEditor(); return; }
   const decision=event.target.closest('[data-consent-decision]');
   if(decision && !busy && current.estimateConsent){
-    const consent=current.estimateConsent; messageAuthor='Клиент';
-    await submit('respond_estimate',{decision:decision.dataset.consentDecision,version:consent.version,total:consent.total,estimateMessageId:consent.messageId});
-    chatScroll.scrollTop=chatScroll.scrollHeight; return;
+    const consent = current.estimateConsent;
+    const accepted = await submit('respond_estimate', { decision: decision.dataset.consentDecision, version: consent.version,
+      total: consent.total, estimateMessageId: consent.messageId });
+    if (accepted && current.estimateConsent.status === 'accepted' && current.paymentsEnabled) setWorkspaceView('details');
+    else chatScroll.scrollTop = chatScroll.scrollHeight;
+    return;
   }
   const navigation=event.target.closest('[data-consent-navigate]');
   if(navigation){setWorkspaceView(navigation.dataset.consentNavigate,true);return;}
@@ -710,17 +753,18 @@ messageForm.addEventListener('submit', async event => {
   const text = messageInput.value.trim();
   if (!text || busy) return;
   const paid = current.payment?.status === 'succeeded';
+  const previousConsent = current.estimateConsent?.status;
   const latest = () => (paid ? current.order.afterPayment : current.order.chat)?.at(-1);
   const previousId = latest()?.id;
   const accepted = await submit('chat_message', { text, author: messageAuthor });
   if (accepted || (latest()?.id !== previousId && latest()?.text === text)) {
     messageInput.value = '';
     analyzeMessage.disabled = true;
-    chatScroll.scrollTop = chatScroll.scrollHeight;
+    if (previousConsent !== 'accepted' && current.estimateConsent?.status === 'accepted' && current.paymentsEnabled) setWorkspaceView('details');
+    else chatScroll.scrollTop = chatScroll.scrollHeight;
   }
 });
 extra.addEventListener('click', () => submit('receipt'));
-check.addEventListener('click', () => submit('check'));
 reset.addEventListener('click', () => submit('reset'));
 
 function purchaseCard(purchase) {
@@ -816,8 +860,8 @@ function updateEditorTotal() {
   get('estimate-editor-total').textContent='Итого '+amount.format(rows.reduce((sum,row)=>sum+Number(row.querySelector('[data-row-price]').value||0),0));
   get('estimate-add-row').disabled=busy || rows.length>=10;
 }
-function addEditorRow(name='',price='') {
-  const row=document.createElement('div'); row.className='estimate-edit-row'; row.dataset.originalName=name;
+function addEditorRow(name='',price='',originalName='') {
+  const row=document.createElement('div'); row.className='estimate-edit-row'; row.dataset.originalName=originalName;
   const label=document.createElement('label'); label.textContent='Позиция';
   const input=document.createElement('input');input.type='text';input.value=name;input.required=true;input.maxLength=120;input.dataset.rowName='true';label.append(input);
   const money=document.createElement('label');money.textContent='Стоимость строки, ₽';
@@ -827,7 +871,7 @@ function addEditorRow(name='',price='') {
     const removed=new Set([row.dataset.originalName]);
     let changed=true;
     while(changed){changed=false;for(const[child,parent]of Object.entries(current.order.estimate.itemDependencies??{})){if(removed.has(parent)&&!removed.has(child)){removed.add(child);changed=true;}}}
-    for(const other of [...get('estimate-editor-rows').children]) if(other===row || removed.has(other.dataset.originalName))other.remove();
+    for(const other of [...get('estimate-editor-rows').children]) if(other===row || (other.dataset.originalName && removed.has(other.dataset.originalName)))other.remove();
     updateEditorTotal();
   });
   row.append(label,money,remove);get('estimate-editor-rows').append(row);updateEditorTotal();
@@ -835,9 +879,11 @@ function addEditorRow(name='',price='') {
 function openEstimateEditor() {
   if(busy)return;
   estimateEdit={orderId:current.order.id,version:current.order.estimate.version,total:current.order.estimate.total,offerId:current.estimateOffer?.id??null};
-  messageAuthor='Мастер';
   get('estimate-editor-rows').replaceChildren();
-  for(const[name,price]of current.estimateOffer?.items??current.order.estimate.items)addEditorRow(name,price);
+  const originalNames = new Set(current.order.estimate.items.map(([name]) => name));
+  for (const [name, price] of current.estimateOffer?.items ?? current.order.estimate.items) {
+    addEditorRow(name, price, originalNames.has(name) ? name : '');
+  }
   get('estimate-editor-error').hidden=true;get('estimate-editor').hidden=false;
   setWorkspaceView('details');get('estimate-editor').scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -847,7 +893,11 @@ get('estimate-editor-rows').addEventListener('input',updateEditorTotal);
 get('estimate-editor-cancel').addEventListener('click',()=>{estimateEdit=null;get('estimate-editor').hidden=true;});
 get('estimate-editor').addEventListener('submit',async event=>{
   event.preventDefault();if(busy||!estimateEdit)return;
-  const items=[...get('estimate-editor-rows').children].map(row=>[row.querySelector('[data-row-name]').value.trim(),Number(row.querySelector('[data-row-price]').value)]);
+  const items = [...get('estimate-editor-rows').children].map(row => [
+    row.querySelector('[data-row-name]').value.trim(),
+    Number(row.querySelector('[data-row-price]').value),
+    row.dataset.originalName || null,
+  ]);
   get('estimate-editor-error').hidden=true;
   if(await submit('edit_estimate',{...estimateEdit,items})){estimateEdit=null;get('estimate-editor').hidden=true;setWorkspaceView('chat');chatScroll.scrollTop=chatScroll.scrollHeight;}
   else{get('estimate-editor-error').textContent=error.textContent;get('estimate-editor-error').hidden=false;}

@@ -20,6 +20,19 @@ test('Удаление вещи удаляет зависимые услуги, 
  const s=make();s.order.estimate.items=[['Жакет',12000],['Подкладка',3000],['Брюки',6000]];s.order.estimate.total=21000;s.order.estimate.itemDependencies={'Подкладка':'Жакет'};
  const offer=edit(s,[['Подкладка',3000],['Брюки',6000]]);assert.deepEqual(offer.items,[['Брюки',6000]]);assert.equal(offer.total,6000);
 });
+test('Переименование вещи сохраняет стоимость и связь с подкладкой', () => {
+  const session = newSession(structuredClone(scenarios.find(order => order.key === 'old-estimate')));
+  session.estimateOffer = edit(session, [
+    ['Пошив классического жакета', 12000, 'Пошив жакета'],
+    ['Подкладка', 3000, 'Подкладка'],
+  ]);
+  const next = validateEstimateOffer(session, session.estimateOffer.id);
+  assert.equal(next.estimate.total, 15000);
+  assert.deepEqual(next.estimate.itemDependencies, { Подкладка: 'Пошив классического жакета' });
+  assert.deepEqual(next.estimate.items, [['Пошив классического жакета', 12000], ['Подкладка', 3000]]);
+  const afterRename = newSession(next);
+  assert.throws(() => edit(afterRename, [['Подкладка', 3000, 'Подкладка']]), /Проверьте итог/);
+});
 test('Некорректные цены, пустой состав, повторы, старый расчёт и платёж блокируют правку',()=>{
  const s=make();
  for(const items of [[],[['Рубашка',0]],[['Рубашка',-1]],[['Рубашка',1.5]],[['Рубашка','2000']],[['Рубашка',10000001]],[['',2000]],[['Рубашка',2000],['рубашка',1000]],Array.from({length:11},(_,i)=>['Работа '+i,1])])assert.throws(()=>edit(s,items));

@@ -1,6 +1,7 @@
 import { canChangeEstimate, isEstimateConsent } from './estimates.mjs';
 
 const rejected = /^(?:не\s+(?:подтверждаю|соглас(?:ен|на))|отклоняю|отказываюсь)(?:[\s.!]|$)/iu;
+const acknowledgement = /^(?:(?:большое\s+)?спасибо(?:[,!\s]+(?:начинаем работу|приступаем к работе))?|благодарю)[.!\s]*$/iu;
 export function estimateConsent(session) {
   const { version, total } = session.order.estimate;
   const index = session.chat.findLastIndex(line => line.author === 'Мастер' && line.source === 'estimate' && line.estimateVersion === version && line.estimateTotal === total);
@@ -8,7 +9,7 @@ export function estimateConsent(session) {
   const offer = session.chat[index], tail = session.chat.slice(index + 1);
   let status = !tail.length ? 'waiting' : 'needs_review';
   const reply = tail[0];
-  if (tail.length === 1 && reply.author === 'Клиент') {
+  if (reply?.author === 'Клиент' && tail.slice(1).every(line => acknowledgement.test(line.text.trim()))) {
     if (reply.source === 'estimate_decision' && reply.estimateMessageId === offer.id && reply.estimateVersion === version && reply.estimateTotal === total && ['accepted','rejected'].includes(reply.decision)) status = reply.decision;
     else if (rejected.test(reply.text)) status = 'rejected';
     else if (isEstimateConsent(reply.text, { total, price: total })) status = 'accepted';

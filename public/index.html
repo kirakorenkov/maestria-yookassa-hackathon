@@ -102,23 +102,16 @@
         </section>
         <section class="decision" id="decision" aria-labelledby="stage">
           <p class="section-caption" id="decision-caption">Оплата и возвраты</p>
-          <h2 id="stage" class="stage">Согласование сметы</h2>
+          <h2 id="stage" class="stage" aria-live="polite">Согласование сметы</h2>
           <p id="assistant-message" role="status" hidden></p>
           <p id="error" class="error" role="alert" hidden></p>
           <blockquote class="draft" id="draft" hidden></blockquote>
           <div class="controls">
             <button type="button" class="primary" id="action" disabled>Проверить переписку</button>
             <a class="primary" id="pay" target="_blank" rel="noopener noreferrer" hidden>Открыть ссылку на оплату ↗</a>
-            <button type="button" class="secondary" id="check" hidden>Проверить оплату</button>
             <button type="button" class="secondary" id="extra" hidden></button>
           </div>
           <dl id="decision-amounts" class="decision-amounts" hidden></dl>
-          <details class="test-cards" id="test-cards" hidden>
-            <summary>Тестовая карта</summary>
-            <p>Оплата — 5555 5555 5555 4444</p>
-            <p id="decline-card" hidden>Отказ — 5555 5555 5555 4600</p>
-            <a href="https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing#test-bank-card" target="_blank" rel="noopener noreferrer">Другие карты ЮKassa ↗</a>
-          </details>
         </section>
         <section class="estimate-panel" aria-labelledby="estimate-title">
           <div class="estimate-heading">
