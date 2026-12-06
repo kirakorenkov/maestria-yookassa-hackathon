@@ -29,24 +29,29 @@ jobs:
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           DEMO_MODEL_URL: ${{ secrets.DEMO_MODEL_URL }}
           CHECK_LOCAL_MODEL: ${{ inputs.check_local_model }}
+          DEMO_YOOKASSA_MCP_TOKEN: ${{ secrets.DEMO_YOOKASSA_MCP_TOKEN }}
           DEMO_MODEL_KEY: ${{ secrets.DEMO_MODEL_KEY }}
         run: |
           set -euo pipefail
           umask 077
-          test -n "$DEMO_MODEL_URL" && test -n "$DEMO_MODEL_KEY"
+          test -n "$DEMO_MODEL_URL" && test -n "$DEMO_MODEL_KEY" && test -n "$DEMO_YOOKASSA_MCP_TOKEN"
           printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
           printf '%s\n' "$PINS" > "$RUNNER_TEMP/known_hosts"
           printf 'MODEL_URL=%s\nMODEL_API_KEY=%s\nMODEL_NAME=qwen3-4b\n' "$DEMO_MODEL_URL" "$DEMO_MODEL_KEY" > "$RUNNER_TEMP/model.env"
+          printf 'YOOKASSA_MCP_TOKEN=%s\nYOOKASSA_SHOP_ID=1551302\nMAESTRIA_PUBLIC_TEST_PAYMENTS=1\n' "$DEMO_YOOKASSA_MCP_TOKEN" > "$RUNNER_TEMP/payment.env"
           opts=(-i "$RUNNER_TEMP/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts")
           remote="$USER_NAME@$HOST"
           base="${DEPLOY_PATH%/}/contest-demo"
           printf -v target '%q' "$base"
           ssh "${opts[@]}" "$remote" "umask 077 && mkdir -p $target"
           git archive --format=tar.gz HEAD > "$RUNNER_TEMP/demo.tar.gz"
-          scp "${opts[@]}" "$RUNNER_TEMP/demo.tar.gz" "$RUNNER_TEMP/model.env" "$remote:$base/"
+          scp "${opts[@]}" "$RUNNER_TEMP/demo.tar.gz" "$RUNNER_TEMP/model.env" "$RUNNER_TEMP/payment.env" "$remote:$base/"
           url=$(ssh "${opts[@]}" "$remote" "bash -s -- $target $GITHUB_SHA $CHECK_LOCAL_MODEL" < deploy/host-demo.sh)
-          curl -fsS --retry 4 --retry-all-errors "$url/api/order?case=old-estimate" | jq -e '.paymentsEnabled == false'
+          curl -fsS --retry 4 --retry-all-errors "$url/api/order?case=old-estimate" | jq -e '.paymentsEnabled == true'
+          curl -fsS --max-time 40 "$url/api/capabilities" |
+            jq -e '.connected and (.capabilities | .createPayment and .readPayment and .receipts and .createRefund and .readRefund)'
+          curl -fsS --retry 4 https://maestriashop.ru/demo/ | grep -Fq "$url/"
           curl -fsS --max-time 40 --retry 2 -H "Origin: $url" -H 'Content-Type: application/json'             --data '{"action":"analyze"}' "$url/api/order?case=old-estimate" |
             jq -e '(.last.reason == "old_estimate") and (.journal[-1].tool == "Qwen")'
-          printf '### Конкурсное демо\n\n%s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Конкурсное демо\n\nhttps://maestriashop.ru/demo/\n\nПрямой адрес: %s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
           printf 'Конкурсное демо %s\n' "$url"

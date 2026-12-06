@@ -14,7 +14,7 @@
     <div class="top-inner shell">
       <a class="wordmark" href="/" aria-label="Maestria, сценарии">Maestria</a>
       <nav class="site-links" aria-label="Основная навигация">
-        <a id="map-link" href="/">Заказы</a>
+        <a id="map-link" href="/">Сценарии</a>
         <a href="/?view=purchases" id="purchases-link">Покупки</a>
         <a id="summary-link" href="/?view=summary">Сводка</a>
       </nav>
@@ -24,7 +24,7 @@
     <p id="page-error" class="error" role="alert" hidden></p>
     <section id="map-view" class="screen" hidden>
       <div class="page-head map-head">
-        <div><p class="section-caption">Рабочее пространство ателье</p><h1>Заказы</h1></div>
+        <div><h1>Выберите сценарий</h1><p class="meta">Каждый сценарий открывает отдельный учебный заказ со своей перепиской и сметой.</p></div>
       </div>
       <div class="map-highlights" id="map-highlights"></div>
       <section class="other-cases" aria-labelledby="other-title">
@@ -47,8 +47,8 @@
     </section>
     <section id="order-view" class="screen" hidden>
       <div class="order-bar">
-        <a class="return-link" id="order-back" href="/">← Все заказы</a>
-        <label class="scenario-switch"><span class="sr-only">Другой сценарий</span><select id="scenario-picker"></select></label>
+        <a class="return-link" id="order-back" href="/">← Выбрать сценарий</a>
+        <span class="meta" id="current-scenario"></span>
       </div>
       <div class="page-head order-head">
         <div><h1 id="order-title">Заказ</h1><p class="meta" id="order-id"></p></div>
@@ -57,7 +57,7 @@
       <nav class="workspace-tabs" aria-label="Разделы заказа">
         <button type="button" data-workspace-view="chat" aria-pressed="true">Переписка</button>
         <button type="button" data-workspace-view="details" aria-pressed="false">Заказ и оплата <span id="review-count" hidden>1</span></button>
-        <button type="button" id="agent-button" data-workspace-view="activity" aria-pressed="false">Действия</button>
+        <button type="button" id="agent-button" data-workspace-view="activity" aria-pressed="false">Разбор агента</button>
       </nav>
       <div id="workspace-layout" class="workspace-layout">
       <section class="chat-workspace" id="chat-panel" aria-labelledby="conversation-title">
@@ -138,12 +138,11 @@
       </div>
       <section class="activity-workspace" id="agent-panel" hidden aria-labelledby="history-title">
         <div class="drawer-head">
-          <h2 id="history-title">Действия агента</h2>
-<span class="meta">История проверок</span>
+          <h2 id="history-title">Разбор агента</h2>
         </div>
         <div class="drawer-body history">
           <p id="mcp-capabilities" class="meta" aria-live="polite" hidden></p>
-          <p class="meta" id="empty-log">Запустите проверку, чтобы увидеть действия агента.</p>
+          <p class="meta" id="empty-log">Составьте смету или запустите проверку переписки. Здесь появятся выводы Qwen и ответы ЮKassa.</p>
           <ol id="journal"></ol>
         </div>
       </section>

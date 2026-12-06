@@ -11,7 +11,7 @@ const extra = get('extra');
 const refundReview = get('refund-review');
 let workspaceView = 'chat';
 let estimateEdit = null;
-const scenarioPicker = get('scenario-picker');
+const currentScenario = get('current-scenario');
 const chat = get('chat-panel');
 const chatScroll = get('chat-scroll');
 const chatError = get('chat-error');
@@ -129,6 +129,8 @@ async function loadCapabilities() {
 }
 
 const results = {
+  estimate_ready: 'Черновик сметы готов',
+  estimate_review: 'Черновик требует проверки мастера',
   condition: 'Согласие с условием',
   old_estimate: 'Согласие на прежнюю сумму',
   missing_consent: 'Нужно подтверждение',
@@ -143,6 +145,17 @@ const results = {
   refund_review: 'Нужна сверка',
   refund_history: 'Есть предыдущие возвраты',
   no_refunds: 'Возвратов по платежу пока нет',
+};
+const qwenOutcomes = {
+  condition: 'Уточните условие с клиентом перед отправкой сметы на оплату.',
+  old_estimate: 'Запросите у клиента согласие на текущую сумму.',
+  missing_consent: 'Оплату можно подготовить после подтверждения сметы клиентом.',
+  agreed: 'Согласие относится к этому заказу. Сумма берётся из сметы.',
+  estimate_ready: 'Модель выделила изменения в переписке. Проверьте позиции и цены перед отправкой.',
+  estimate_review: 'Проверьте цены или уточните состав заказа перед отправкой.',
+  refund_rush: 'Клиент сохраняет заказ и просит вернуть доплату за срочность.',
+  refund_ready: 'Сверьте сумму и подтвердите возврат отдельной кнопкой.',
+  refund_review: 'Уточните, какую услугу нужно отменить и какой платёж относится к заказу.',
 };
 const receiptStatus = {
   succeeded: 'Тестовый чек подтверждён.',
@@ -328,7 +341,8 @@ const eventLabels = {
 
 function renderJournal(events, lines) {
   const journal = get('journal');
-  const expanded = new Set([...journal.querySelectorAll('details[open]')].map(row => row.dataset.event));
+  const previous = new Map([...journal.querySelectorAll('details')].map(row => [row.dataset.event, row.open]));
+  const latestQwen = events.findLastIndex(event => event.tool === 'Qwen');
   get('empty-log').hidden = events.length > 0;
   get('agent-button').classList.toggle('has-events', events.length > 0);
   journal.replaceChildren(...events.map((event, index) => {
@@ -340,9 +354,9 @@ function renderJournal(events, lines) {
     const result = document.createElement('p');
     const evidence = event.evidenceId && lines.find(line => line.id === event.evidenceId);
     details.dataset.event = `${index}-${event.tool}-${event.result}`;
-    details.open = expanded.has(details.dataset.event);
+    details.open = previous.get(details.dataset.event) ?? (index === latestQwen);
     summary.textContent = eventLabels[event.tool] ?? (event.tool === 'Qwen' ?
-      event.result === 'refund_rush' ? 'Нашёл просьбу о возврате' : evidence ? 'Нашёл реплику клиента' : 'Разобрал переписку' : event.tool);
+      results[event.result] ?? 'Разобрал переписку' : event.tool);
     name.textContent = event.tool;
     const label = event.tool === 'get_receipts' && event.result === 'pending' ? 'Чек обрабатывается' :
       event.tool === 'Qwen' && event.result === 'refund_review' ? 'Возврат не предложен' : results[event.result] ?? event.result;
@@ -355,9 +369,14 @@ function renderJournal(events, lines) {
     result.append(name, status, duration);
     body.className = 'event-detail';
     if (evidence) {
-      const quote = document.createElement('p');
+      const quote = document.createElement('blockquote');
       quote.textContent = `«${evidence.text}»`;
       body.append(quote);
+    }
+    if (event.tool === 'Qwen') {
+      const explanation = document.createElement('p');
+      explanation.textContent = qwenOutcomes[event.result] ?? 'Модель разобрала переписку. Проверьте вывод перед действием.';
+      body.append(explanation);
     }
     body.append(result);
     details.append(summary, body);
@@ -377,12 +396,12 @@ function render(state) {
   const { evidenceId, amounts } = orderFacts(state);
   const stale = amounts.length === 2;
   get('purchases-link').hidden = state.publicPreview;
-  get('demo-mode').textContent = state.publicPreview ? 'Публичное демо · Qwen' : !paymentsEnabled ? 'Проверка переписки' : paymentCapabilities ?
+  get('demo-mode').textContent = state.publicPreview && !paymentsEnabled ? 'Публичное демо · Qwen' : !paymentsEnabled ? 'Проверка переписки' : paymentCapabilities ?
     'ЮKassa · тестовый магазин' + (state.shopId ? ' ' + state.shopId : '') :
     capabilitiesError ? 'ЮKassa · подключение недоступно' : 'ЮKassa · проверяем подключение…';
   renderCapabilities(paymentsEnabled);
-  scenarioPicker.value = order.key;
-  scenarioPicker.disabled = busy;
+  currentScenario.textContent = order.label ?? '';
+  currentScenario.hidden = Boolean(order.purchaseReceipt);
   const chatPosition = chatScroll.scrollTop;
   renderMessages(order, { evidenceId, confirmed, paid, stale, hasCurrentAgreement: last?.reason === 'agreed', estimateOffer: state.estimateOffer,
     refundOffer, refund, refundUncertain, last });
@@ -393,8 +412,7 @@ function render(state) {
   get('order-id').textContent = order.purchaseReceipt ? 'Чек №' + (order.purchaseReceipt.number ?? order.purchaseReceipt.id) : 'Заказ ' + order.id;
   get('order-title').textContent = order.purchaseReceipt ? 'Покупка' : order.title;
   get('order-back').href = order.purchaseReceipt ? '/?view=purchases' : '/';
-  get('order-back').textContent = order.purchaseReceipt ? '← Все покупки' : '← Все заказы';
-  scenarioPicker.parentElement.hidden = Boolean(order.purchaseReceipt);
+  get('order-back').textContent = order.purchaseReceipt ? '← Все покупки' : '← Выбрать сценарий';
   get('map-link').removeAttribute('aria-current'); get('purchases-link').removeAttribute('aria-current');
   get(order.purchaseReceipt ? 'purchases-link' : 'map-link').setAttribute('aria-current','page');
   get('chat-context').textContent = order.purchaseReceipt ? 'Чек №' + (order.purchaseReceipt.number ?? order.purchaseReceipt.id) + ' · ' + order.estimate.items.length + ' поз. · ' + amount.format(order.estimate.total) : 'Переписка с клиентом · учебный заказ';
@@ -670,7 +688,6 @@ async function loadScenario(key) {
     const response = await fetch(apiPath(key));
     if (!response.ok) throw new Error();
     const data = await response.json();
-    if (!current) scenarioPicker.replaceChildren(...data.scenarios.map(scenario => new Option(scenario.label, scenario.key)));
     current = data;
     messageInput.value = '';
     if (data.paymentsEnabled && !paymentCapabilities && !capabilitiesLoading) void loadCapabilities();
@@ -712,7 +729,6 @@ action.addEventListener('click', () => {
   }
   void submit(action.dataset.action);
 });
-scenarioPicker.addEventListener('change', () => void loadScenario(scenarioPicker.value));
 get('confirm-refund').addEventListener('click', async () => {
   if (await submit('confirm_refund', { confirmationId: refundReview.dataset.confirmationId })) {
     if (current.refund?.id && !current.refundUncertain) await submit('check_refund');
@@ -859,7 +875,7 @@ if (params.get('view') === 'purchases') {
     if (!response.ok) throw new Error();
     const data = await response.json();
     get('purchases-link').hidden = data.publicPreview;
-    get('demo-mode').textContent = data.publicPreview ? 'Публичное демо · Qwen' : data.paymentsEnabled ? 'Тестовый магазин ЮKassa' : 'Проверка переписки';
+    get('demo-mode').textContent = data.paymentsEnabled ? 'Тестовый магазин ЮKassa' : data.publicPreview ? 'Публичное демо · Qwen' : 'Проверка переписки';
     if (summary) {
       document.title = 'Сводка заказов — Maestria';
       renderSummary(data);
