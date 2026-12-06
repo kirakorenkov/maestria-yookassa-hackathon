@@ -402,3 +402,14 @@ test('HTTPS: публичные посетители получают отдел
   assert.doesNotMatch((await httpCall(port, host, null, null, path)).body, new RegExp(marker));
   assert.equal((await httpCall(port, host, 'http://' + host, payload, path, cookie)).status, 403);
 });
+
+test('публичное демо с тестовым магазином ограничивает доступ собственным заказом', async t => {
+  const { port, localHost } = await startDemo(t, false, {
+    MAESTRIA_PUBLIC_PREVIEW: '1', MAESTRIA_PUBLIC_TEST_PAYMENTS: '1', YOOKASSA_MCP_TOKEN: 'test-fixture',
+  }, true);
+  const ownOrder = await httpCall(port, localHost);
+  assert.equal(ownOrder.status, 200);
+  assert.equal(JSON.parse(ownOrder.body).paymentsEnabled, true);
+  assert.equal((await httpCall(port, localHost, null, null, '/api/purchases')).status, 503);
+  assert.equal((await httpCall(port, localHost, null, null, '/api/order?purchase=external-receipt')).status, 400);
+});

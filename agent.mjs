@@ -164,7 +164,7 @@ async function trackCreation(session, kind, perform, store, details = {}) {
   return result;
 }
 
-function log(session, tool, result, started, evidenceId) {
+export function logAgentEvent(session, tool, result, started, evidenceId) {
   // История показывает фактические ответы без токена и реквизитов покупателя.
   session.journal = [...session.journal, { tool, result, ms: Math.round(performance.now() - started),
     ...(evidenceId && { evidenceId }) }].slice(-12);
@@ -237,7 +237,7 @@ async function analyzeAgreement(session, lines, decide, latest) {
   const paymentApprovalBlocked = reason !== 'agreed';
   const message = fromNewMessage && paymentApprovalBlocked ? 'Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.' : reasonText[reason];
   session.last = { reason, message, evidenceId: evidence?.id ?? latestId, paymentApprovalBlocked };
-  log(session, 'Qwen', reason, started, evidence?.id);
+  logAgentEvent(session, 'Qwen', reason, started, evidence?.id);
 }
 
 function isExplicitRushRefund(text) {
@@ -279,7 +279,7 @@ async function analyzeRefund(session, lines, decide, latest) {
       message: `Доплата за срочность по смете — ${surcharge}. Для предложения возврата нужна явная просьба клиента.`,
     };
   }
-  log(session, 'Qwen', reason, started, supported ? evidence.id : undefined);
+  logAgentEvent(session, 'Qwen', reason, started, supported ? evidence.id : undefined);
 }
 
 function newClientLine(session, value) {
@@ -363,13 +363,13 @@ export async function runAgent(session, request, decide, callTool, operationStor
       const original = await callTool('get_payment', { id: session.payment.id });
       checkPayment(original, order, session.payment.id);
       if (original.status !== 'succeeded') throw new Error('Оплата больше не подтверждена.');
-      log(session, 'get_payment', original.status, checkedAt);
+      logAgentEvent(session, 'get_payment', original.status, checkedAt);
       let requestedAt;
       await createRefund(session, async paymentId => {
         const started = performance.now();
         const result = await callTool('get_refunds', { payment_id: paymentId, limit: 50 });
         const complete = Array.isArray(result?.items) && !result.next_cursor;
-        log(session, 'get_refunds', !complete ? 'refund_review' : result.items.length ? 'refund_history' : 'no_refunds', started);
+        logAgentEvent(session, 'get_refunds', !complete ? 'refund_review' : result.items.length ? 'refund_history' : 'no_refunds', started);
         return result;
       }, args => {
         requestedAt = performance.now();
@@ -377,7 +377,7 @@ export async function runAgent(session, request, decide, callTool, operationStor
           { paymentId: args.payment_id, total: Number(args.amount.value) });
       }, testReceipt);
       operationStore?.save(session);
-      log(session, 'create_refund', session.refund.status, requestedAt);
+      logAgentEvent(session, 'create_refund', session.refund.status, requestedAt);
       return snapshot(session);
     }
 
@@ -387,7 +387,7 @@ export async function runAgent(session, request, decide, callTool, operationStor
       const wasUncertain = session.refundUncertain;
       const refund = await checkRefund(session, callTool);
       if (wasUncertain || previousStatus !== refund.status) operationStore?.save(session, { reconciliation: true });
-      log(session, 'get_refund', refund.status, started);
+      logAgentEvent(session, 'get_refund', refund.status, started);
       return snapshot(session);
     }
 
@@ -398,7 +398,7 @@ export async function runAgent(session, request, decide, callTool, operationStor
       const receipt = result.items.find(item => item.payment_id === session.payment.id && item.type === 'payment');
       session.receipt = receipt && ['pending', 'succeeded', 'canceled'].includes(receipt.status)
         ? { status: receipt.status } : { status: 'unavailable' };
-      log(session, 'get_receipts', session.receipt.status, started);
+      logAgentEvent(session, 'get_receipts', session.receipt.status, started);
       return snapshot(session);
     }
 
@@ -426,7 +426,7 @@ export async function runAgent(session, request, decide, callTool, operationStor
       session.payment = readPayment(payment, order, 'create_payment');
       session.uncertain = false;
       operationStore?.save(session);
-      log(session, 'create_payment', payment.status, paymentStarted);
+      logAgentEvent(session, 'create_payment', payment.status, paymentStarted);
     }
 
     if (action === 'check') {
@@ -439,7 +439,7 @@ export async function runAgent(session, request, decide, callTool, operationStor
       session.payment = checked;
       session.uncertain = false;
       if (changed) operationStore?.save(session, { reconciliation: true });
-      if (request.automatic !== true || changed) log(session, 'get_payment', payment.status, paymentStarted);
+      if (request.automatic !== true || changed) logAgentEvent(session, 'get_payment', payment.status, paymentStarted);
     }
     return snapshot(session);
   } finally {

@@ -120,11 +120,6 @@ body:has(#order-view:not([hidden])) .site-footer { padding-right: max(0px, 84px 
 .return-link { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .return-link:hover, .quiet:hover { color: var(--ink); text-decoration: underline; }
 .quiet { min-height: 44px; border: 0; background: transparent; text-align: left; }
-.scenario-switch select {
-  max-width: min(212px, 100%); min-height: 44px; padding-inline: 10px 24px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
-  font-size: .8125rem; font-weight: 700; text-overflow: ellipsis;
-}
 .order-head { align-items: baseline; margin-bottom: 20px; }
 .order-head h1 { font-size: 3rem; }
 .order-head .meta { margin-top: 8px; }
@@ -217,6 +212,7 @@ button[data-busy='true']::before {
 .history details[open] summary::after { transform: rotate(225deg); }
 .history .event-detail { padding-bottom: 12px; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .event-detail p + p { margin-top: 4px; }
+.event-detail blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 2px solid var(--line); }
 .event-detail code { background: var(--quiet); color: var(--ink); padding: 1px 3px; border-radius: 3px; }
 .event-result { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .event-duration { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
@@ -273,7 +269,6 @@ button[data-busy='true']::before {
   .scenario-group { grid-template-columns: minmax(0, 1fr); gap: 2px; padding-top: 8px; }
   .scenario-row { padding-inline: 8px; }
   .order-bar { margin-bottom: 8px; }
-  .scenario-switch select { max-width: 174px; padding-inline: 8px 12px; }
   .order-head { margin-bottom: 16px; }
   .order-head h1 { font-size: 2rem; }
   .order-head .quiet { font-size: .6875rem; flex-shrink: 0; }
@@ -301,7 +296,6 @@ button[data-busy='true']::before {
 @media (max-width: 350px) {
   .shell { width: calc(100% - 24px); }
   .site-links a { padding-inline: 5px; }
-  .scenario-switch select { max-width: 145px; }
   .decision-amounts dd { font-size: .9375rem; }
 }
 @media (prefers-reduced-motion: reduce) {

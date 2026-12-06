@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createMcpClient } from './mcp.mjs';
-import { createModelClient, newSession, runAgent, snapshot } from './agent.mjs';
+import { createModelClient, logAgentEvent, newSession, runAgent, snapshot } from './agent.mjs';
 import { openOperationStore, OperationConflictError } from './operations.mjs';
 import { scenarios } from './scenarios.mjs';
 import { summarizeOrders } from './refund.mjs';
@@ -29,7 +29,7 @@ if (process.env.DEMO_ORIGIN) {
   allowedOrigins.add(demoUrl.origin);
 }
 const publicPreview = process.env.MAESTRIA_PUBLIC_PREVIEW === '1';
-const token = publicPreview ? undefined : process.env.YOOKASSA_MCP_TOKEN;
+const token = !publicPreview || process.env.MAESTRIA_PUBLIC_TEST_PAYMENTS === '1' ? process.env.YOOKASSA_MCP_TOKEN : undefined;
 const modelKey = process.env.MODEL_API_KEY;
 const mcp = token ? createMcpClient(token) : null;
 const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b', modelKey);
@@ -89,7 +89,7 @@ createServer(async (req, res) => {
     }
     if (path === '/api/purchases') {
       try {
-        if (!mcp) return json(503, { error: 'Подключите тестовый магазин ЮKassa.' });
+        if (publicPreview || !mcp) return json(503, { error: 'История магазина доступна только в запуске команды.' });
         return json(200, await purchaseHistory(mcp.callTool, url.searchParams.get('cursor')));
       } catch { return json(502, { error: 'Не удалось загрузить историю покупок ЮKassa. Попробуйте ещё раз.' }); }
     }
@@ -159,7 +159,7 @@ createServer(async (req, res) => {
     }
   }
   async function purchaseSession(reference) {
-    if (!mcp) throw new Error('Подключите тестовый магазин ЮKassa.');
+    if (publicPreview || !mcp) throw new Error('История магазина доступна только в запуске команды.');
     const receipt = await findReceipt(mcp.callTool, reference);
     const payment = await mcp.callTool('get_payment', { id: receipt.payment_id });
     const order = receiptOrder(receipt, payment);
@@ -220,7 +220,9 @@ createServer(async (req, res) => {
       return json(200, snapshot(session));
     }
     if (request.action === 'calculate_estimate') {
-      await calculateEstimate(session, extractEstimate);
+      const started = performance.now();
+      const offer = await calculateEstimate(session, extractEstimate);
+      logAgentEvent(session, 'Qwen', offer.canApply ? 'estimate_ready' : 'estimate_review', started, offer.transitions?.at(-1)?.messageId);
       return json(200, snapshot(session));
     }
     if (request.action === 'price_estimate') {

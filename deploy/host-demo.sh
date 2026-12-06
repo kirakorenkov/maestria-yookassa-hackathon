@@ -5,7 +5,7 @@ umask 077
 base=$1
 release="$base/releases/$2"
 mkdir -p "$release" "$base/bin"
-chmod 600 "$base/model.env"
+chmod 600 "$base/model.env" "$base/payment.env"
 tar -xzf "$base/demo.tar.gz" -C "$release"
 rm "$base/demo.tar.gz"
 
@@ -71,11 +71,34 @@ if running "$base/demo.pid" "$base/releases/"; then
   done
 fi
 DEMO_ORIGIN="$url" MAESTRIA_PUBLIC_PREVIEW=1 HOST=127.0.0.1 PORT=8787 \
-  nohup "$node" --env-file="$model_env" "$release/server.mjs" </dev/null >"$base/demo.log" 2>&1 &
+  nohup "$node" --env-file="$model_env" --env-file="$base/payment.env" "$release/server.mjs" </dev/null >"$base/demo.log" 2>&1 &
 printf '%s\n' "$!" > "$base/demo.pid"
 
 if ! curl -fsS --retry 4 --retry-connrefused http://127.0.0.1:8787/api/order >/dev/null; then
   tail -n 25 "$base/demo.log" >&2
   exit 1
 fi
+# Публичный вход на своём домене переживает смену адреса туннеля при новой выкладке.
+site=$(dirname "$base")
+site_release=$(readlink -f "$site/current")
+if [[ "$site_release" != "$site/releases"/disabled-* ]]; then
+  printf 'Для ссылки демо ожидался выключенный релиз прежнего сайта.\n' >&2
+  exit 1
+fi
+mkdir -p "$site_release/demo"
+entry=$(mktemp "$site_release/demo/.index.XXXXXX")
+cat > "$entry" <<EOF
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="0;url=$url/">
+<title>Конкурсное демо Maestria</title>
+<h1>Конкурсное демо Maestria</h1>
+<p><a href="$url/">Открыть демо</a></p>
+</html>
+EOF
+chmod 755 "$site_release/demo"
+chmod 644 "$entry"
+mv -f "$entry" "$site_release/demo/index.html"
 printf '%s\n' "$url"
