@@ -1,0 +1,27 @@
+name: Complete retired site fallback
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  fallback:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: maestriashop-production
+    steps:
+      - name: Показать заглушку на прежних адресах
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_NAME: ${{ secrets.DEPLOY_USER }}
+          PINS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$PINS" > "$RUNNER_TEMP/known_hosts"
+          base="${DEPLOY_PATH%/}"
+          target="$base/releases/disabled-47625909934"
+          ssh -i "$RUNNER_TEMP/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            "$USER_NAME@$HOST" "test \"\$(readlink -f '$base/current')\" = '$target' && cp '$target/index.html' '$target/+not-found.html'"
+          curl --fail --silent --show-error https://maestriashop.ru/catalog | grep -q 'Сайт Maestria отключён'
