@@ -10,10 +10,9 @@ const paymentLabels = {
 const refundLabels = { pending: 'Возврат обрабатывается', succeeded: 'Часть суммы возвращена',
   canceled: 'Возврат отменён', uncertain: 'Требуется сверка возврата' };
 
-export function orderFacts({ order, payment, refund, refundOffer, refundUncertain, operationConflict, confirmed, last, journal = [], journey }) {
+export function orderFacts({ order, payment, refund, refundOffer, refundUncertain, operationConflict, confirmed, last }) {
   const amounts = [];
-  const showPrevious = !order.fullJourney || journey?.step === 'revised';
-  const previous = showPrevious && !confirmed && !payment && (order.fullJourney || !last || last.reason === 'old_estimate') ? order.previousEstimate : null;
+  const previous = !confirmed && !payment && (!last || last.reason === 'old_estimate') ? order.previousEstimate : null;
   const surcharge = order.estimate.items.find(([label]) => label === order.refundLine)?.[1];
   if (!operationConflict && payment?.status === 'succeeded' && typeof surcharge === 'number') {
     const paid = order.estimate.total;
@@ -23,10 +22,9 @@ export function orderFacts({ order, payment, refund, refundOffer, refundUncertai
     amounts.push(['Оплачено', paid], [returned ? 'Возвращено' : canceled ? 'Возврат отменён' : refundUncertain ? 'На сверке' : 'К возврату', adjustment],
       [returned || canceled ? 'Оплачено за пошив' : 'Останется за пошив', canceled ? paid : paid - adjustment]);
   } else if (previous && !operationConflict) {
-    amounts.push(['Клиент подтвердил', previous.total], ['Текущая смета', order.estimate.total]);
+    amounts.push([previous.evidenceId ? 'Клиент подтвердил' : 'Прежняя смета', previous.total], ['Текущая смета', order.estimate.total]);
   }
-  const refundEvidence = refund && journal.findLast(event => event.tool === 'Qwen' && event.result === 'refund_rush');
-  return { evidenceId: refundOffer?.evidenceId ?? refundEvidence?.evidenceId ?? last?.evidenceId ?? previous?.evidenceId, amounts };
+  return { evidenceId: refundOffer?.evidenceId ?? last?.evidenceId ?? previous?.evidenceId, amounts };
 }
 
 function element(tag, text, className) {
@@ -37,30 +35,15 @@ function element(tag, text, className) {
 }
 
 const cases = {
-  condition: ['Уточнить условие', 'M4 5h16v11H9l-5 4zm5 5 2 2 4-4'],
-  'no-reply': ['Подготовить напоминание', 'M12 6v6l4 2 M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z'],
-  'paid-receipt': ['Найти чек', 'M6 3l2 2 2-2 2 2 2-2 2 2 2-2v18l-2-2-2 2-2-2-2 2-2-2-2 2zm3 6h6m-6 4h6'],
-  declined: ['Сверить статус платежа', 'M4 10a8 8 0 1 1 2 7M4 5v5h5'],
+  condition: 'Нужно уточнить условие клиента',
+  'no-reply': 'Подготовить напоминание',
+  'paid-receipt': 'Сверить оплату и найти чек',
+  declined: 'Проверить прежнюю ссылку',
 };
 
-const chevron = 'm10 6 6 6-6 6';
-
-function linkIcon(pathData, className) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  const path = document.createElementNS(svg.namespaceURI, 'path');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', className);
-  svg.setAttribute('aria-hidden', 'true');
-  path.setAttribute('d', pathData);
-  svg.append(path);
-  return svg;
-}
-
-function orderLink(scenario, label, className, panel) {
+function orderLink(scenario, label, className) {
   const link = element('a', label, className);
-  const search = new URLSearchParams({ case: scenario.key });
-  if (panel) search.set('panel', panel);
-  link.href = '/?' + search;
+  link.href = '/?case=' + encodeURIComponent(scenario.key);
   return link;
 }
 
@@ -70,56 +53,30 @@ function priceItem(label, value) {
   return item;
 }
 
-function jacketScene() {
-  const scene = element('div', '', 'atelier-scene');
-  scene.setAttribute('aria-hidden', 'true');
-  const layers = element('div', '', 'atelier-layers');
-  const photo = element('img', '', 'jacket-photo');
-  photo.src = '/atelier-blazer.webp';
-  photo.alt = '';
-  photo.width = 760;
-  photo.height = 760;
-  photo.fetchPriority = 'high';
-  layers.append(element('div', '', 'atelier-frame'), element('div', '', 'atelier-footing'), photo);
-  scene.append(layers);
-
-  const canTilt = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-  scene.addEventListener('pointermove', event => {
-    if (!canTilt.matches || event.pointerType !== 'mouse') return;
-    const box = scene.getBoundingClientRect();
-    scene.style.setProperty('--tilt-x', `${(0.5 - (event.clientY - box.top) / box.height) * 13}deg`);
-    scene.style.setProperty('--tilt-y', `${((event.clientX - box.left) / box.width - 0.5) * 17}deg`);
-  });
-  scene.addEventListener('pointerleave', () => {
-    scene.style.removeProperty('--tilt-x');
-    scene.style.removeProperty('--tilt-y');
-  });
-  return scene;
-}
-
 function jacketFeature(scenario) {
-  const feature = element('article', '', 'jacket-feature glass-panel');
+  const feature = element('article', '', 'jacket-feature');
   const copy = element('div', '', 'jacket-copy');
   const prices = element('dl', '', 'jacket-prices');
   prices.append(priceItem('Согласовано', scenario.previousTotal), priceItem('Новая цена', scenario.total));
+  const photo = element('img', '', 'jacket-photo');
+  photo.src = '/atelier-jacket.jpg';
+  photo.alt = '';
+  photo.width = 900;
+  photo.height = 675;
+  photo.fetchPriority = 'high';
   copy.append(element('h2', 'Смета на жакет выросла'), prices, element('p', 'Ждём согласия клиента.'),
-    orderLink(scenario, 'Открыть заказ на жакет', 'primary glass'));
-  feature.append(copy, jacketScene());
+    orderLink(scenario, 'Открыть заказ на жакет', 'primary'));
+  feature.append(copy, photo);
   return feature;
 }
 
 function refundFeature(scenario) {
-  const feature = element('article', '', 'refund-feature glass-panel');
-  const material = element('img', '', 'refund-material');
-  material.src = '/atelier-materials.webp';
-  material.alt = '';
-  material.width = 420;
-  material.height = 384;
+  const feature = element('article', '', 'refund-feature');
   const prices = element('dl', '', 'refund-prices');
   prices.append(priceItem('Оплачено', scenario.total), priceItem('Останется за пошив', scenario.total - scenario.refundTotal));
   feature.append(element('h2', scenario.label), element('p', 'После оплаты', 'refund-phase'),
     element('p', amount.format(scenario.refundTotal), 'refund-amount'), element('p', 'к возврату за срочность', 'refund-note'),
-    prices, orderLink(scenario, 'Открыть сценарий возврата', 'secondary glass refund-link'), material);
+    prices, orderLink(scenario, 'Открыть возврат', 'refund-link'));
   return feature;
 }
 
@@ -129,15 +86,12 @@ export function renderMap(state) {
   get('map-highlights').replaceChildren(jacketFeature(jacket), refundFeature(refund));
   const remaining = state.scenarios.filter(scenario => scenario !== jacket && scenario !== refund);
   const phases = state.phases.filter(phase => remaining.some(scenario => scenario.phase === phase)).map(phase => {
-    const section = element('section', '', 'scenario-group glass-panel');
+    const section = element('section', '', 'scenario-group');
     const list = element('ul');
     for (const scenario of remaining.filter(item => item.phase === phase)) {
       const row = element('li');
-      const link = orderLink(scenario, '', 'scenario-link');
-      const [description, symbol] = cases[scenario.key] ?? [scenario.description, chevron];
-      const copy = element('div', '', 'scenario-copy');
-      copy.append(element('strong', scenario.label), element('span', description));
-      link.append(linkIcon(symbol, 'scenario-symbol'), copy, linkIcon(chevron, 'link-chevron'));
+      const link = orderLink(scenario, '', 'scenario-row');
+      link.append(element('strong', scenario.label), element('span', cases[scenario.key] ?? scenario.description));
       row.append(link);
       list.append(row);
     }
@@ -146,19 +100,6 @@ export function renderMap(state) {
   });
   get('other-scenarios').replaceChildren(...phases);
   get('map-view').hidden = false;
-}
-
-export function renderPanelChoices(scenarios) {
-  for (const panel of ['chat', 'agent']) {
-    const items = scenarios.map(scenario => {
-      const row = element('li');
-      const link = orderLink(scenario, '', 'panel-order-link', panel);
-      link.append(element('strong', scenario.title), element('span', scenario.label, 'meta'));
-      row.append(link);
-      return row;
-    });
-    get(`${panel}-picker`).querySelector('ul').replaceChildren(...items);
-  }
 }
 
 export function renderSummary(summary) {
@@ -176,13 +117,21 @@ export function renderSummary(summary) {
   get('summary-empty').hidden = summary.orders.length > 0;
   get('summary-orders').replaceChildren(...summary.orders.map(order => {
     const row = element('li');
-    const link = orderLink(order, '', 'summary-order');
+    const link = element('a', '', 'summary-order');
+    link.href = '/?case=' + order.key;
     const label = element('span', '', 'summary-order-label');
     label.append(element('strong', order.title), element('span', 'Заказ ' + order.id, 'meta'));
     const status = refundLabels[order.refundStatus] ?? paymentLabels[order.paymentStatus] ?? 'Согласование сметы';
-    link.append(label, element('span', status, 'stage'), element('strong', amount.format(order.total)), linkIcon(chevron, 'link-chevron'));
+    link.append(label, element('span', status, 'stage'), element('strong', amount.format(order.total)));
     row.append(link);
     return row;
   }));
   get('summary-view').hidden = false;
+}
+
+// Возврат меняет остаток оплаты, а не исходную стоимость заказа.
+export function paymentAmounts({ order, payment, refund, operationConflict }) {
+  if (payment?.status !== 'succeeded' || operationConflict) return [];
+  const returned = refund?.status === 'succeeded' ? refund.total : 0;
+  return [['Оплачено', order.estimate.total], ['Возвращено', returned], ['Осталось оплачено', order.estimate.total - returned]];
 }

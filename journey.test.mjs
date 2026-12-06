@@ -188,29 +188,3 @@ test('при сверке возврата проверяется исходны
   })), /неожиданные данные/);
   assert.equal(summarizeOrders([session]).refunded, 0);
 });
-
-test('заказ из каталога требует принятия актуальной сметы перед первым вызовом MCP', async () => {
-  const session = newSession(scenarios.find(order => order.fullJourney));
-  const apply = (action, options = {}, mcp = noMcp) => runAgent(session, { action, ...options }, noModel, mcp);
-  await assert.rejects(apply('accept_estimate', { version: 3 }), /текущий этап/);
-  const started = await apply('start_order', { description: 'Жакет по фото' });
-  assert.equal(started.journey.description, 'Жакет по фото');
-  await assert.rejects(apply('start_order', { description: 'Вторая заявка' }), /уже отправлена/);
-  await apply('view_offer', { version: 2 });
-  await apply('accept_initial', { version: 2 });
-  await assert.rejects(apply('confirm', { version: 3 }), /примите актуальную смету/);
-  await apply('update_estimate', { version: 2 });
-  const result = await runAgent(session, { action: 'analyze' },
-    async () => ({ kind: 'agreement', evidence: 2 }), noMcp);
-  assert.equal(result.last.reason, 'old_estimate');
-  await assert.rejects(apply('accept_estimate', { version: 2 }), /обновилась/);
-  await apply('accept_estimate', { version: 3 });
-  const paid = await apply('confirm', { version: 3, total: 1 }, async (tool, args) => {
-    assert.equal(tool, 'create_payment');
-    assert.equal(args.amount.value, '15000.00');
-    return { id: 'm081', amount: args.amount, status: 'pending', confirmation_url: 'https://yookassa.ru/' };
-  });
-  assert.equal(paid.payment.id, 'm081');
-  await apply('confirm', { version: 3 });
-  await assert.rejects(apply('decline_estimate', { version: 3 }), /нельзя изменить/);
-});
