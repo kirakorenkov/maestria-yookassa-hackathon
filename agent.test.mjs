@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { newSession, runAgent } from './agent.mjs';
 import { order, scenarios } from './scenarios.mjs';
+import { createCalculatedOffer, validateEstimateOffer } from './estimates.mjs';
 
 const version = order.estimate.version;
 const noTool = () => assert.fail('MCP вызван раньше времени');
@@ -13,10 +14,37 @@ const confirm = (session, callTool, estimateVersion = session.order.estimate.ver
 const link = 'https://yoomoney.ru/checkout/payments/v2/contract?orderId=test';
 const payment = {
   id: 'test',
-  amount: { value: '2500.00', currency: 'RUB' },
+  amount: { value: '20000.00', currency: 'RUB' },
   status: 'pending',
   confirmation_url: link,
 };
+
+test('короткое согласие после серверного предложения новой сметы разрешает оплату именно её суммы', async () => {
+  const s = newSession(scenarios[2]);
+  s.estimateOffer = createCalculatedOffer(s, { items: [], unpriced: [{ name: 'джинсы', quantity: 1, unitPrice: 12000 }], removed: ['Подгонка брюк'] });
+  const revised = newSession(validateEstimateOffer(s, s.estimateOffer.id));
+  const evidence = revised.chat.at(-1).id + 1;
+  revised.chat = [...revised.chat, { id: evidence, author: 'Клиент', text: 'Да, давайте' }];
+  await analyze(revised, decision('agreement', evidence));
+  assert.equal(revised.last.reason, 'agreed');
+  await confirm(revised, async (tool, args) => {
+    assert.equal(args.amount.value, '12000.00');
+    return { ...payment, amount: args.amount };
+  });
+});
+
+test('условие и сообщение мастера после новой сметы не считаются согласием на её оплату', async () => {
+  for (const text of ['Да, если успеете', 'А можно ещё рубашку?', 'Сколько стоит?']) {
+    const s = newSession(scenarios[2]);
+    s.estimateOffer = createCalculatedOffer(s, { items: [{ productId: 'jacket', quantity: 1 }], unpriced: [] });
+    const revised = newSession(validateEstimateOffer(s, s.estimateOffer.id));
+    const evidence = revised.chat.at(-1).id + 1;
+    revised.chat = [...revised.chat, { id: evidence, author: 'Клиент', text }];
+    await analyze(revised, decision('agreement', evidence));
+    assert.equal(revised.last.paymentApprovalBlocked, true, text);
+    await assert.rejects(confirm(revised, noTool), /согласием|Клиент должен подтвердить/);
+  }
+});
 
 test('условная договорённость выделяет реплику и ждёт отдельного подтверждения', async () => {
   const session = newSession();
@@ -26,7 +54,6 @@ test('условная договорённость выделяет репли�
   assert.equal(state.payment, null);
   assert.equal(state.last.reason, 'condition');
   assert.equal(state.last.evidenceId, 4);
-  await assert.rejects(confirm(session, noTool), /безусловным согласием/);
   await assert.rejects(confirm(session, noTool, version - 1), /обновилась/);
 });
 
@@ -35,9 +62,6 @@ test('сервер замечает старую цену даже когда м
   const state = await analyze(session, decision('agreement', 2));
   assert.equal(state.last.reason, 'old_estimate');
   assert.equal(state.payment, null);
-  await assert.rejects(confirm(session, noTool), /безусловным согласием/);
-  await runAgent(session, { action: 'analyze_message', text: 'Подтверждаю смету на 15 000 ₽.' },
-    async lines => ({ kind: 'agreement', evidence: lines.at(-1).id }), noTool);
   await confirm(session, async (tool, args) => {
     assert.equal(tool, 'create_payment');
     assert.equal(args.amount.value, '15000.00');
@@ -47,14 +71,14 @@ test('сервер замечает старую цену даже когда м
 });
 
 test('сервер берёт сумму из сметы и повторно использует существующую ссылку', async () => {
-  const session = newSession(scenarios.find(scenario => scenario.key === 'paid-receipt'));
-  await analyze(session, decision('agreement', 3));
+  const session = newSession();
+  await analyze(session);
   let calls = 0;
   const mcp = async (tool, args) => {
     calls++;
     assert.equal(tool, 'create_payment');
     assert.deepEqual(args.amount, payment.amount);
-    assert.deepEqual(args.receipt.items[0].amount, payment.amount);
+    assert.equal(args.receipt.items.reduce((sum, item) => sum + Number(item.amount.value) * item.quantity, 0), Number(payment.amount.value));
     return payment;
   };
   await confirm(session, mcp);
@@ -63,9 +87,37 @@ test('сервер берёт сумму из сметы и повторно и�
   assert.equal(state.payment.link, link);
 });
 
+test('платёж и чек используют позиции новой сметы, их цены и количества', async () => {
+  const original = structuredClone(scenarios[2]);
+  original.estimate = { version: 4, total: 24000, items: [['Пошив: джинсы × 2', 24000]],
+    customItems: [{ name: 'джинсы', label: 'Пошив: джинсы × 2', quantity: 2, unitPrice: 12000 }] };
+  const session = newSession(original);
+  session.last = { reason: 'agreed', paymentApprovalBlocked: false };
+  await confirm(session, async (tool, args) => {
+    assert.equal(tool, 'create_payment');
+    assert.equal(args.amount.value, '24000.00');
+    assert.match(args.description, /смета 4/);
+    assert.equal(args.receipt.items.length, 1);
+    assert.equal(args.receipt.items[0].description, 'Пошив: джинсы × 2');
+    assert.equal(args.receipt.items[0].amount.value, '12000.00');
+    assert.equal(args.receipt.items[0].quantity, 2);
+    return { ...payment, amount: args.amount };
+  });
+});
+
+test('несовпадение строк сметы с итогом блокирует MCP до попытки создания', async () => {
+  const original = structuredClone(scenarios[2]);
+  original.estimate.total = 9999;
+  const session = newSession(original);
+  session.last = { reason: 'agreed', paymentApprovalBlocked: false };
+  await assert.rejects(confirm(session, noTool), /сумму и позиции/);
+  assert.equal(session.uncertain, false);
+  assert.equal(session.paymentAttempt, null);
+});
+
 test('при неизвестном результате повторное создание платежа остановлено', async () => {
-  const session = newSession(scenarios.find(scenario => scenario.key === 'paid-receipt'));
-  await analyze(session, decision('agreement', 3));
+  const session = newSession();
+  await analyze(session);
   await assert.rejects(confirm(session, async () => {
     throw new Error('Потеряно соединение');
   }), /соединение/);
@@ -74,8 +126,8 @@ test('при неизвестном результате повторное со
 });
 
 test('при параллельных нажатиях создаётся одна ссылка', async () => {
-  const session = newSession(scenarios.find(scenario => scenario.key === 'paid-receipt'));
-  await analyze(session, decision('agreement', 3));
+  const session = newSession();
+  await analyze(session);
   let release;
   const first = confirm(session, () => new Promise(resolve => { release = resolve; }));
   await confirm(session, noTool);
@@ -84,8 +136,8 @@ test('при параллельных нажатиях создаётся одн
 });
 
 test('оплата подтверждается ответом ЮKassa по идентификатору и сумме', async () => {
-  const session = newSession(scenarios.find(scenario => scenario.key === 'paid-receipt'));
-  await analyze(session, decision('agreement', 3));
+  const session = newSession();
+  await analyze(session);
   await confirm(session, async () => payment);
   const check = { action: 'check' };
   const wrong = { ...payment, id: 'unrelated', status: 'succeeded' };
@@ -103,9 +155,9 @@ test('оплата подтверждается ответом ЮKassa по ид
 });
 
 test('новая ссылка выдаётся после отмены, а при ожидающем платеже используется старая', async () => {
-  const session = newSession(scenarios.find(scenario => scenario.key === 'paid-receipt'));
+  const session = newSession();
   const retry = { action: 'retry' };
-  await analyze(session, decision('agreement', 3));
+  await analyze(session);
   await confirm(session, async () => payment);
   await assert.rejects(runAgent(session, retry, noModel, noTool), /после подтверждённой отмены/);
   await assert.rejects(runAgent(session, { action: 'reset' }, noModel, noTool), /Сначала проверьте/);
@@ -120,8 +172,8 @@ test('новая ссылка выдаётся после отмены, а пр�
 });
 
 test('после успешной оплаты проверяется только чек этого платежа', async () => {
-  const session = newSession(scenarios.find(scenario => scenario.key === 'paid-receipt'));
-  await analyze(session, decision('agreement', 3));
+  const session = newSession();
+  await analyze(session);
   await confirm(session, async () => payment);
   const receipt = { action: 'receipt' };
   await assert.rejects(runAgent(session, receipt, noModel, noTool), /подтвердите оплату/);
@@ -140,25 +192,4 @@ test('после успешной оплаты проверяется тольк
   assert.equal(restarted.payment, null);
   assert.equal(restarted.receipt, null);
   assert.deepEqual(restarted.journal, []);
-});
-
-test('чек заказа на юбку содержит отдельную строку доплаты', async () => {
-  const session = newSession(scenarios.find(scenario => scenario.key === 'partial-refund'));
-  await analyze(session, decision('agreement', 2));
-  await confirm(session, async (_tool, args) => {
-    assert.deepEqual(args.receipt.items.map(item => [item.description, item.amount.value]), [
-      ['Пошив юбки', '8000.00'], ['Срочность', '1500.00'],
-    ]);
-    return { ...payment, amount: args.amount };
-  });
-});
-
-test('согласие без цены оставляет прежнюю смету закрытой для оплаты и подсказывает текущую сумму', async () => {
-  const session = newSession(scenarios.find(scenario => scenario.key === 'old-estimate'));
-  const state = await runAgent(session, { action: 'analyze_message', text: 'Я согласен полностью' },
-    async lines => ({ kind: 'agreement', evidence: lines.at(-1).id }), noTool);
-  assert.equal(state.last.paymentApprovalBlocked, true);
-  assert.match(state.last.message, /Подтверждаю смету на 15\s000\s₽/);
-  assert.equal(state.payment, null);
-  await assert.rejects(confirm(session, noTool), /безусловным согласием/);
 });

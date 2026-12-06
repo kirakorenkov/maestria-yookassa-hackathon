@@ -1,4 +1,27 @@
+import { expandRemovedItems } from './estimate-removals.mjs';
+import { serviceCatalog } from './estimates.mjs';
 const refundStatuses = ['pending', 'succeeded', 'canceled'];
+
+function selectedRefund(session) {
+  const { order, refundOffer: offer } = session;
+  if (offer?.kind !== 'chat_refund') {
+    const item = refundableItem(order);
+    return item && { ...item, items: [{ label: item.label, total: item.total }] };
+  }
+  if (offer.estimateVersion !== order.estimate.version || offer.estimateTotal !== order.estimate.total) return null;
+  const rows = order.estimate.items.flatMap(([label, total], index) => Number.isSafeInteger(total) && total > 0 ? [{ index, label, total }] : []);
+  let selected;
+  if (offer.scope === 'all') selected = rows;
+  else if (offer.scope === 'line') {
+    const target = rows.find(row => row.index === offer.targetIndex);
+    if (!target) return null;
+    const labels = expandRemovedItems(order, [target.label]);
+    selected = rows.filter(row => labels.includes(row.label));
+  } else return null;
+  if (JSON.stringify(offer.items) !== JSON.stringify(selected)) return null;
+  const total = selected.reduce((sum, item) => sum + item.total, 0);
+  return total > 0 && total <= order.estimate.total && total === offer.total ? { label: offer.label, total, items: selected } : null;
+}
 
 export function refundableItem(order) {
   const item = order.estimate.items.find(([label]) => label === order.refundLine);
@@ -20,7 +43,7 @@ function readRefund(result, paymentId, total, expectedRefundId) {
 
 export async function createRefund(session, list, execute, testReceipt) {
   const { refundOffer, payment } = session;
-  const item = refundableItem(session.order);
+  const item = selectedRefund(session);
   if (!refundOffer || refundOffer.paymentId !== payment?.id || !item
     || refundOffer.total !== item.total || session.refund || session.refundUncertain) {
     throw new Error('Сначала получите предложение по этому платежу. Повторный возврат требует сверки.');
@@ -33,12 +56,25 @@ export async function createRefund(session, list, execute, testReceipt) {
   }
 
   const amount = { value: item.total.toFixed(2), currency: 'RUB' };
+  const receipt = testReceipt(item.label, amount);
+  receipt.items = item.items.map(row => {
+    const addition = session.order.estimate.additions?.find(item => {
+      const label = serviceCatalog[item.productId]?.label;
+      return row.label === label || row.label === `${label} × ${item.quantity}`;
+    });
+    const quantity = session.order.estimate.customItems?.find(item => item.label === row.label)?.quantity ?? addition?.quantity ?? 1;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10 || (row.total * 100) % quantity) throw new Error('Проверьте количество возвращаемых изделий.');
+    const original = session.order.estimate.customItems?.find(item => item.label === row.label)?.receiptItem;
+    if (original) return { ...original, amount: { value: (row.total / quantity).toFixed(2), currency: 'RUB' }, quantity };
+    return { ...testReceipt(row.label.slice(0, 128), { value: (row.total / quantity).toFixed(2), currency: 'RUB' }).items[0], quantity };
+  });
+  if (session.order.purchaseReceipt?.taxSystemCode) receipt.tax_system_code = session.order.purchaseReceipt.taxSystemCode;
   session.refundUncertain = true;
   const result = await execute({
     payment_id: payment.id,
     amount,
-    description: 'Maestria — возврат доплаты за срочность, заказ ' + session.order.id,
-    receipt: testReceipt(item.label, amount),
+    description: ('Maestria — возврат: ' + item.label + ', заказ ' + session.order.id).slice(0, 250),
+    receipt,
   });
   session.refund = readRefund(result, payment.id, item.total);
   session.refundUncertain = false;

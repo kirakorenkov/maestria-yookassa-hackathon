@@ -1,3 +1,6 @@
+import { sendEstimate, respondEstimate, syncEstimateConsent } from './estimate-consent.mjs';
+import { carryRefundContinuation } from './refund-context.mjs';
+import { findReceipt, receiptOrder, receiptReference, validateReceiptReferences, purchaseHistory } from './purchases.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -5,50 +8,40 @@ import { fileURLToPath } from 'node:url';
 import { createMcpClient } from './mcp.mjs';
 import { createModelClient, newSession, runAgent, snapshot } from './agent.mjs';
 import { openOperationStore, OperationConflictError } from './operations.mjs';
-import { scenarios, scenarioList } from './scenarios.mjs';
+import { scenarios } from './scenarios.mjs';
 import { summarizeOrders } from './refund.mjs';
-import { createRehearsalMcp } from './rehearsal.mjs';
-import { journeyActions } from './order-journey.mjs';
-import { openRequests } from './atelier-requests.mjs';
-import { requestRoutes } from './request-routes.mjs';
+import { createMasterModelClient } from './master-agent.mjs';
+import { createOrderModelClient } from './order-agent.mjs';
+import { converse } from './conversation.mjs';
+import { calculateEstimate, createEstimateModelClient } from './estimate-calculation.mjs';
+import { createManualEstimateOffer, priceCalculatedOffer } from './estimates.mjs';
+import { prepareChatRefund, createRefundChatClient } from './refund-chat.mjs';
 
 const port = Number(process.env.PORT ?? 8787);
-const localOrigin = 'http://127.0.0.1:' + port;
-const origin = new URL(process.env.MAESTRIA_ORIGIN ?? localOrigin).origin;
-const publicMode = origin !== localOrigin;
-const password = process.env.MAESTRIA_ATELIER_PASSWORD;
-if (password && password.length < 20) throw new Error('MAESTRIA_ATELIER_PASSWORD must contain at least 20 characters.');
-if (publicMode && !origin.startsWith('https:')) throw new Error('MAESTRIA_ORIGIN for public use must use HTTPS.');
-const requests = requestRoutes(openRequests(process.env.MAESTRIA_REQUESTS_PATH ??
-  fileURLToPath(new URL('./.maestria/requests.sqlite', import.meta.url))), { origin, password });
+const host = process.env.HOST ?? '127.0.0.1';
+const origin = 'http://127.0.0.1:' + port;
+const allowedOrigins = new Set([origin]);
+if (process.env.DEMO_ORIGIN) {
+  const demoUrl = new URL(process.env.DEMO_ORIGIN);
+  if (demoUrl.protocol !== 'http:' || demoUrl.origin !== process.env.DEMO_ORIGIN) {
+    throw new Error('DEMO_ORIGIN должен содержать HTTP-адрес демо без пути.');
+  }
+  allowedOrigins.add(demoUrl.origin);
+}
 const token = process.env.YOOKASSA_MCP_TOKEN;
-const rehearsal = process.env.MAESTRIA_REHEARSAL === '1';
-const mcp = rehearsal ? createRehearsalMcp() : token ? createMcpClient(token) : null;
-const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-4b');
-const operationStore = openOperationStore(rehearsal ? ':memory:' :
-  process.env.MAESTRIA_STATE_PATH ?? fileURLToPath(new URL('./.maestria/operations.sqlite', import.meta.url)));
+const mcp = token ? createMcpClient(token) : null;
+const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
+const classifyOrder = createOrderModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
+const speakMaster = createMasterModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
+const extractEstimate = createEstimateModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
+const extractRefund = createRefundChatClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
+const operationStore = openOperationStore(process.env.MAESTRIA_STATE_PATH ?? fileURLToPath(new URL('./.maestria/operations.sqlite', import.meta.url)));
 const sessions = new Map();
 const page = await readFile(new URL('./public/index.html', import.meta.url));
 const css = await readFile(new URL('./public/demo.css', import.meta.url));
 const script = await readFile(new URL('./public/demo.js', import.meta.url));
 const workspace = await readFile(new URL('./public/workspace.js', import.meta.url));
-const designFiles = new Map(await Promise.all([
-  ['/shop', 'shop.html', 'text/html; charset=utf-8'],
-  ['/shop.css', 'shop.css', 'text/css; charset=utf-8'],
-  ['/shop.js', 'shop.js', 'text/javascript; charset=utf-8'],
-  ['/glass.css', 'glass.css', 'text/css; charset=utf-8'],
-  ['/requests', 'requests.html', 'text/html; charset=utf-8'],
-  ['/requests/manage', 'requests.html', 'text/html; charset=utf-8'],
-  ['/requests.css', 'requests.css', 'text/css; charset=utf-8'],
-  ['/requests.js', 'requests.js', 'text/javascript; charset=utf-8'],
-].map(async ([path, name, type]) => [path, { type, content: await readFile(new URL('./public/' + name, import.meta.url)) }])));
-const atelierImages = new Map(await Promise.all([
-  'materials', ...['blazer', 'skirt', 'dress'].flatMap(model => [model, model + '-side', model + '-detail']),
-].map(async name => {
-  const path = '/atelier-' + name + '.webp';
-  return [path, await readFile(new URL('./public' + path, import.meta.url))];
-})));
-const storefront = await readFile(new URL('./public/storefront.js', import.meta.url));
+const jacket = await readFile(new URL('./public/atelier-jacket.jpg', import.meta.url));
 const fontNames = ['fonts.css', 'manrope-latin.woff2', 'manrope-cyrillic.woff2',
   'cormorant-normal-latin.woff2', 'cormorant-normal-cyrillic.woff2'];
 const fonts = new Map(await Promise.all(fontNames.map(async name => [
@@ -63,7 +56,6 @@ const requiredMcpCapability = new Map([
   ['confirm_refund', ['createRefund', 'В каталоге MCP нет полного набора для возврата.']],
   ['check_refund', ['readRefund', 'В каталоге MCP нет инструмента проверки возврата.']],
 ]);
-const legacyViews = new Set(['catalog', 'master', 'request', 'scenarios', 'summary']);
 
 function send(res, status, type, content) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -71,40 +63,35 @@ function send(res, status, type, content) {
 }
 
 createServer(async (req, res) => {
-  if (req.headers.host !== new URL(origin).host) return send(res, 403, 'text/plain', 'Forbidden');
-  let url;
-  try { url = new URL(req.url, origin); } catch { return send(res, 400, 'text/plain', 'Bad request'); }
+  const url = new URL(req.url, origin);
   const path = url.pathname;
-  const legacyView = path === '/' && (url.searchParams.has('case') || legacyViews.has(url.searchParams.get('view')));
-  if (await requests(req, res, path)) return;
-  if (publicMode && (path.startsWith('/api/') || legacyView)) {
-    return send(res, 404, 'text/plain; charset=utf-8', 'Страница не найдена');
-  }
+  const requestOrigin = 'http://' + req.headers.host;
+  if (!allowedOrigins.has(requestOrigin)) return send(res, 403, 'text/plain', 'Forbidden');
   const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
-    JSON.stringify({ ...data, paymentsEnabled: Boolean(mcp), rehearsal }));
+    JSON.stringify({ ...data, ...(data.scenarios && { scenarios: data.scenarios.map(item => {
+      const current = operationStore.currentOrder(scenarios.find(scenario => scenario.key === item.key));
+      return { ...item, total: current.estimate.total,
+        ...(current.previousEstimate && { previousTotal: current.previousEstimate.total }) };
+    }) }), paymentsEnabled: Boolean(mcp), shopId: process.env.YOOKASSA_SHOP_ID ?? null }));
   if (req.method === 'GET') {
-    if (path === '/' && !legacyView) {
-      const { type, content } = designFiles.get('/shop');
-      return send(res, 200, type, content);
-    }
     if (path === '/') return send(res, 200, 'text/html; charset=utf-8', page);
     if (path === '/demo.css') return send(res, 200, 'text/css; charset=utf-8', css);
     if (path === '/demo.js') return send(res, 200, 'text/javascript; charset=utf-8', script);
-    if (path === '/storefront.js') return send(res, 200, 'text/javascript; charset=utf-8', storefront);
     if (path === '/workspace.js') return send(res, 200, 'text/javascript; charset=utf-8', workspace);
-    if (path === '/atelier-jacket.jpg') return send(res, 200, 'image/webp', atelierImages.get('/atelier-blazer.webp'));
-    if (designFiles.has(path)) {
-      const { type, content } = designFiles.get(path);
-      return send(res, 200, type, content);
-    }
-    if (atelierImages.has(path)) return send(res, 200, 'image/webp', atelierImages.get(path));
+    if (path === '/atelier-jacket.jpg') return send(res, 200, 'image/jpeg', jacket);
     if (fonts.has(path)) {
       const type = path.endsWith('.css') ? 'text/css; charset=utf-8' : 'font/woff2';
       return send(res, 200, type, fonts.get(path));
     }
+    if (path === '/api/purchases') {
+      try {
+        if (!mcp) return json(503, { error: 'Подключите тестовый магазин ЮKassa.' });
+        return json(200, await purchaseHistory(mcp.callTool, url.searchParams.get('cursor')));
+      } catch { return json(502, { error: 'Не удалось загрузить историю покупок ЮKassa. Попробуйте ещё раз.' }); }
+    }
     if (path === '/api/capabilities') {
       try {
-        return json(200, { capabilities: mcp ? await mcp.capabilities({ refresh: true }) : null });
+        return json(200, { connected: Boolean(mcp), capabilities: mcp ? await mcp.capabilities({ refresh: true }) : null });
       } catch {
         return json(502, { error: 'Не удалось получить каталог MCP ЮKassa.' });
       }
@@ -115,40 +102,68 @@ createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' &&
-      (req.headers.origin !== origin || !req.headers['content-type']?.startsWith('application/json'))) {
+      (req.headers.origin !== requestOrigin || !req.headers['content-type']?.startsWith('application/json'))) {
     return json(403, { error: 'Действие доступно со страницы демо.' });
   }
 
   const key = url.searchParams.get('case') ?? scenarios[0].key;
-  const order = scenarios.find(item => item.key === key);
-  if (!order) return json(404, { error: 'Сценарий не найден.' });
+  const scenario = scenarios.find(item => item.key === key);
+  if (!scenario) return json(404, { error: 'Сценарий не найден.' });
 
   let sid = req.headers.cookie?.match(/(?:^|;\s*)maestria_demo=([a-f0-9-]+)(?=;|$)/)?.[1];
-  if (!sessions.has(sid)) {
+  if (!sid) {
     sid = randomUUID();
-    sessions.set(sid, new Map());
     res.setHeader('Set-Cookie', 'maestria_demo=' + sid + '; Path=/; HttpOnly; SameSite=Strict');
   }
+  if (!sessions.has(sid)) sessions.set(sid, new Map());
   const group = sessions.get(sid);
+  function currentSession(base) {
+    const order = operationStore.currentOrder(base);
+    let session = group.get(base.key);
+    if (!session) {
+      session = newSession(order);
+      operationStore.restoreChat(sid, session);
+      group.set(base.key, session);
+    } else if (!session.busy && (session.order.estimate.version !== order.estimate.version || session.order.estimate.total !== order.estimate.total)) {
+      const masterChat = session.masterChat;
+      Object.assign(session, newSession(order), { masterChat });
+    }
+    operationStore.restore(session);
+    syncEstimateConsent(session);
+    return session;
+  }
   if (path === '/api/summary') {
     try {
-      const allOrders = scenarios.map(scenario => {
-        const session = group.get(scenario.key) ?? newSession(scenario);
-        operationStore.restore(session);
-        return session;
-      });
-      return json(200, { ...summarizeOrders(allOrders), scenarios: scenarioList });
+      const allOrders = scenarios.map(currentSession);
+      return json(200, summarizeOrders(allOrders));
     } catch {
       return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
     }
   }
-  if (!group.has(key)) group.set(key, newSession(order));
-  const session = group.get(key);
-
+  async function purchaseSession(reference) {
+    if (!mcp) throw new Error('Подключите тестовый магазин ЮKassa.');
+    const receipt = await findReceipt(mcp.callTool, reference);
+    const payment = await mcp.callTool('get_payment', { id: receipt.payment_id });
+    const order = receiptOrder(receipt, payment);
+    let target = group.get(order.key);
+    if (!target) {
+      target = newSession(order);
+      operationStore.restoreChat(sid, target);
+      group.set(order.key, target);
+    }
+    if (target.busy) throw new Error('Дождитесь завершения текущего действия по этому чеку.');
+    operationStore.restore(target);
+    if (target.payment && target.payment.id !== payment.id) throw new Error('Связь покупки с платежом изменилась. Нужна сверка.');
+    const firstRead = !target.payment;
+    target.payment = { id: payment.id, status: payment.status, link: null };
+    if (firstRead) operationStore.save(target);
+    return target;
+  }
+  let session;
   try {
-    operationStore.restore(session);
-  } catch {
-    return json(503, { error: 'Не удалось прочитать локальный журнал операций.' });
+    session = url.searchParams.has('purchase') ? await purchaseSession(url.searchParams.get('purchase')) : currentSession(scenario);
+  } catch (error) {
+    return json(400, { error: error.message ?? 'Не удалось прочитать покупку.' });
   }
   if (req.method === 'GET') return json(200, snapshot(session));
 
@@ -160,14 +175,80 @@ createServer(async (req, res) => {
       if (body.length > 4096) return json(413, { error: 'Запрос слишком большой.' });
     }
     const request = JSON.parse(body);
-    if (rehearsal && request.action === 'simulate_checkout') {
-      if (session.busy || session.payment?.status !== 'pending' || session.uncertain || session.operationConflict) {
-        return json(409, { ...snapshot(session), error: 'Сначала создайте и откройте ожидающий платёж.' });
+    if ((request.action === 'chat_message' && (request.author ?? 'Клиент') === 'Клиент') || request.action === 'prepare_chat_refund') {
+      const referenceText = request.action === 'chat_message' ? (typeof request.text === 'string' ? request.text : '') :
+        [...session.chat, ...session.afterPayment].findLast(line => line.author === 'Клиент')?.text ?? '';
+      const reference = receiptReference(referenceText);
+      if (reference) {
+        const previous = session;
+        if (previous.busy) throw new Error('Дождитесь завершения текущего действия.');
+        previous.refundOffer = null;
+        const selected = session.order.purchaseReceipt && [session.order.purchaseReceipt.id, String(session.order.purchaseReceipt.number)].includes(reference) ? session : await purchaseSession(reference);
+        if (previous.busy || selected.busy) throw new Error('Дождитесь завершения текущего действия.');
+        validateReceiptReferences(selected.order.purchaseReceipt, referenceText);
+        carryRefundContinuation(previous, selected);
+        previous.refundOffer = null;
+        selected.refundOffer = null;
+        session = selected;
       }
-      mcp.settle(session.payment.id, request.outcome);
-      request.action = 'check';
     }
-    if (!mcp && !journeyActions.has(request.action) && !['analyze', 'analyze_message', 'draft', 'reset'].includes(request.action)) {
+    if (session.order.purchaseReceipt && !['chat_message', 'prepare_chat_refund', 'confirm_refund', 'check_refund', 'receipt'].includes(request.action)) {
+      throw new Error('Покупка из чека доступна для переписки и возврата.');
+    }
+    if (['send_estimate', 'respond_estimate'].includes(request.action)) {
+      if (request.action === 'send_estimate') sendEstimate(session);
+      else respondEstimate(session, request);
+      operationStore.saveChat(sid, session);
+      return json(200, snapshot(session));
+    }
+    if (request.action === 'calculate_estimate') {
+      await calculateEstimate(session, extractEstimate);
+      return json(200, snapshot(session));
+    }
+    if (request.action === 'price_estimate') {
+      if (session.busy) throw new Error('Дождитесь завершения текущего действия.');
+      session.estimateOffer = priceCalculatedOffer(session, request.offerId, request.prices);
+      return json(200, snapshot(session));
+    }
+    if (['chat_message', 'master_reply'].includes(request.action)) {
+      await converse(session, request, { classify: classifyOrder, speak: speakMaster, decide,
+        analyzeRefundChat: target => prepareChatRefund(target, extractRefund),
+        autoReply: process.env.MASTER_AUTO_REPLY === '1' });
+      syncEstimateConsent(session);
+      operationStore.saveChat(sid, session);
+      return json(200, snapshot(session));
+    }
+    if (request.action === 'prepare_chat_refund') {
+      await prepareChatRefund(session, extractRefund);
+      operationStore.saveChat(sid, session);
+      return json(200, snapshot(session));
+    }
+    if (request.action === 'edit_estimate') {
+      const offer = createManualEstimateOffer(session, request);
+      const previous = session.estimateOffer;
+      session.estimateOffer = offer;
+      let next;
+      try { next = operationStore.applyEstimate(session, offer.id); }
+      catch (error) { session.estimateOffer = previous; throw error; }
+      const masterChat = session.masterChat;
+      Object.assign(session, newSession(next), { masterChat });
+      operationStore.restore(session);
+      syncEstimateConsent(session);
+      operationStore.saveChat(sid, session);
+      return json(200, snapshot(session));
+    }
+    if (request.action === 'accept_estimate_change') {
+      if (session.busy) throw new Error('Дождитесь завершения текущего действия.');
+      const next = operationStore.applyEstimate(session, request.offerId);
+      const masterChat = [...session.masterChat, { author: 'Мастер', intent: 'estimate', source: 'catalog',
+        text: `Смета обновлена до версии ${next.estimate.version}. Итог ${next.estimate.total} ₽. В карточке нужно заново получить согласие клиента на эту сумму; платёж не создавался.` }].slice(-24);
+      Object.assign(session, newSession(next), { masterChat });
+      operationStore.restore(session);
+      syncEstimateConsent(session);
+      operationStore.saveChat(sid, session);
+      return json(200, snapshot(session));
+    }
+    if (!mcp && !['analyze', 'analyze_message', 'draft', 'reset'].includes(request.action)) {
       return json(503, { ...snapshot(session), error: 'Для тестовой оплаты запустите демо с токеном ЮKassa.' });
     }
     const requirement = requiredMcpCapability.get(request.action);
@@ -175,13 +256,14 @@ createServer(async (req, res) => {
     if (requirement) {
       const [capability, error] = requirement;
       try {
-        capabilities = await mcp.capabilities({ refresh: true });
+        capabilities = await mcp.capabilities({ refresh: request.action !== 'check' || request.automatic !== true });
       } catch {
         return json(502, { ...snapshot(session), capabilities: null, error: 'Не удалось получить каталог MCP ЮKassa.' });
       }
       if (!capabilities[capability]) return json(503, { ...snapshot(session), capabilities, error });
     }
     const state = await runAgent(session, request, decide, mcp?.callTool, operationStore);
+    if (['reset', 'analyze_message'].includes(request.action)) operationStore.saveChat(sid, session);
     return json(200, { ...state, ...(capabilities && { capabilities }) });
   } catch (error) {
     if (error instanceof OperationConflictError) {
@@ -204,4 +286,7 @@ createServer(async (req, res) => {
       : error.message;
     return json(400, { ...snapshot(session), error: message });
   }
-}).listen(port, '127.0.0.1', () => console.log('Демо Maestria: ' + origin));
+}).listen(port, host, () => {
+  console.log('Демо Maestria: ' + origin);
+  if (process.env.DEMO_ORIGIN) console.log('Демо в локальной сети: ' + process.env.DEMO_ORIGIN);
+});
