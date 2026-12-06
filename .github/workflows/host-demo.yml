@@ -1,0 +1,44 @@
+name: Host contest demo on Timeweb
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  demo:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: maestriashop-production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.0'
+      - run: node --test
+      - name: Запустить конкурсное демо на Timeweb
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_NAME: ${{ secrets.DEPLOY_USER }}
+          PINS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEMO_MODEL_URL: ${{ secrets.DEMO_MODEL_URL }}
+          DEMO_MODEL_KEY: ${{ secrets.DEMO_MODEL_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$DEMO_MODEL_URL" && test -n "$DEMO_MODEL_KEY"
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$PINS" > "$RUNNER_TEMP/known_hosts"
+          printf 'MODEL_URL=%s\nMODEL_API_KEY=%s\nMODEL_NAME=qwen3-4b\n' "$DEMO_MODEL_URL" "$DEMO_MODEL_KEY" > "$RUNNER_TEMP/model.env"
+          opts=(-i "$RUNNER_TEMP/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts")
+          remote="$USER_NAME@$HOST"
+          base="${DEPLOY_PATH%/}/contest-demo"
+          printf -v target '%q' "$base"
+          ssh "${opts[@]}" "$remote" "umask 077 && mkdir -p $target"
+          git archive --format=tar.gz HEAD > "$RUNNER_TEMP/demo.tar.gz"
+          scp "${opts[@]}" "$RUNNER_TEMP/demo.tar.gz" "$RUNNER_TEMP/model.env" "$remote:$base/"
+          url=$(ssh "${opts[@]}" "$remote" "bash -s -- $target $GITHUB_SHA" < deploy/host-demo.sh)
+          curl -fsS --retry 4 --retry-all-errors "$url/api/order?case=old-estimate" | jq -e '.paymentsEnabled == false'
+          printf '### Конкурсное демо\n\n%s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Конкурсное демо %s\n' "$url"

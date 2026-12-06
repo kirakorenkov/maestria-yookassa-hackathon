@@ -108,12 +108,12 @@ function turnBrief(context) {
   return lines.join('\n');
 }
 
-export function createMasterModelClient(url, model) {
+export function createMasterModelClient(url, model, apiKey) {
   return async function speak(context) {
     const { history, clientMessage, prices } = context;
     const renderPrices = value => value.replace(/\[\[([A-Z_0-9]+)\]\]/g, (match, key) => Object.hasOwn(prices, key) ? money(prices[key]) : match);
     const response = await fetch(new URL('/v1/chat/completions', url), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: 'Bearer ' + apiKey } : {}) },
       body: JSON.stringify({ model, temperature: 0.6, max_tokens: 320, chat_template_kwargs: { enable_thinking: false },
         messages: [{ role: 'system', content: instructions + '\nДанные текущего заказа:\n' + renderPrices(turnBrief(context)) },
           ...history.map(line => ({ role: line.author === 'Мастер' ? 'assistant' : 'user', content: renderPrices(line.text) })),

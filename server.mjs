@@ -23,20 +23,23 @@ const origin = 'http://127.0.0.1:' + port;
 const allowedOrigins = new Set([origin]);
 if (process.env.DEMO_ORIGIN) {
   const demoUrl = new URL(process.env.DEMO_ORIGIN);
-  if (demoUrl.protocol !== 'http:' || demoUrl.origin !== process.env.DEMO_ORIGIN) {
-    throw new Error('DEMO_ORIGIN должен содержать HTTP-адрес демо без пути.');
+  if (!['http:', 'https:'].includes(demoUrl.protocol) || demoUrl.origin !== process.env.DEMO_ORIGIN) {
+    throw new Error('DEMO_ORIGIN должен содержать адрес демо (HTTP или HTTPS) без пути.');
   }
   allowedOrigins.add(demoUrl.origin);
 }
-const token = process.env.YOOKASSA_MCP_TOKEN;
+const publicPreview = process.env.MAESTRIA_PUBLIC_PREVIEW === '1';
+const token = publicPreview ? undefined : process.env.YOOKASSA_MCP_TOKEN;
+const modelKey = process.env.MODEL_API_KEY;
 const mcp = token ? createMcpClient(token) : null;
-const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
-const classifyOrder = createOrderModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
-const speakMaster = createMasterModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
-const extractEstimate = createEstimateModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
-const extractRefund = createRefundChatClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b');
-const operationStore = openOperationStore(process.env.MAESTRIA_STATE_PATH ?? fileURLToPath(new URL('./.maestria/operations.sqlite', import.meta.url)));
+const decide = createModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b', modelKey);
+const classifyOrder = createOrderModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b', modelKey);
+const speakMaster = createMasterModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b', modelKey);
+const extractEstimate = createEstimateModelClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b', modelKey);
+const extractRefund = createRefundChatClient(process.env.MODEL_URL ?? 'http://127.0.0.1:8087', process.env.MODEL_NAME ?? 'qwen3-8b', modelKey);
+const localStore = publicPreview ? null : openOperationStore(process.env.MAESTRIA_STATE_PATH ?? fileURLToPath(new URL('./.maestria/operations.sqlite', import.meta.url)));
 const sessions = new Map();
+const previewStores = new Map();
 const page = await readFile(new URL('./public/index.html', import.meta.url));
 const css = await readFile(new URL('./public/demo.css', import.meta.url));
 const script = await readFile(new URL('./public/demo.js', import.meta.url));
@@ -65,10 +68,11 @@ function send(res, status, type, content) {
 createServer(async (req, res) => {
   const url = new URL(req.url, origin);
   const path = url.pathname;
-  const requestOrigin = 'http://' + req.headers.host;
-  if (!allowedOrigins.has(requestOrigin)) return send(res, 403, 'text/plain', 'Forbidden');
+  const requestOrigin = [...allowedOrigins].find(value => new URL(value).host === req.headers.host);
+  if (!requestOrigin) return send(res, 403, 'text/plain', 'Forbidden');
+  let operationStore = localStore;
   const json = (status, data) => send(res, status, 'application/json; charset=utf-8',
-    JSON.stringify({ ...data, ...(data.scenarios && { scenarios: data.scenarios.map(item => {
+    JSON.stringify({ ...data, ...(data.scenarios && operationStore && { scenarios: data.scenarios.map(item => {
       const current = operationStore.currentOrder(scenarios.find(scenario => scenario.key === item.key));
       return { ...item, total: current.estimate.total,
         ...(current.previousEstimate && { previousTotal: current.previousEstimate.total }) };
@@ -113,7 +117,21 @@ createServer(async (req, res) => {
   let sid = req.headers.cookie?.match(/(?:^|;\s*)maestria_demo=([a-f0-9-]+)(?=;|$)/)?.[1];
   if (!sid) {
     sid = randomUUID();
-    res.setHeader('Set-Cookie', 'maestria_demo=' + sid + '; Path=/; HttpOnly; SameSite=Strict');
+    res.setHeader('Set-Cookie', 'maestria_demo=' + sid + '; Path=/; HttpOnly; SameSite=Strict' + (requestOrigin.startsWith('https:') ? '; Secure' : ''));
+  }
+  if (publicPreview) {
+    // Посетители публичного демо работают со своими учебными заказами.
+    if (!previewStores.has(sid)) {
+      if (previewStores.size >= 64) {
+        const oldest = [...previewStores.keys()].find(id => ![...(sessions.get(id)?.values() ?? [])].some(session => session.busy));
+        if (!oldest) return json(503, { error: 'Демо занято. Попробуйте ещё раз.' });
+        previewStores.get(oldest).close();
+        previewStores.delete(oldest);
+        sessions.delete(oldest);
+      }
+      previewStores.set(sid, openOperationStore(':memory:'));
+    }
+    operationStore = previewStores.get(sid);
   }
   if (!sessions.has(sid)) sessions.set(sid, new Map());
   const group = sessions.get(sid);

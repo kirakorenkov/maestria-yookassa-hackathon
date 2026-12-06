@@ -41,10 +41,10 @@ export function factsFor(session) {
   };
 }
 
-export function createOrderModelClient(url, model) {
+export function createOrderModelClient(url, model, apiKey) {
   return async function classify({ text, facts, history }) {
     const response = await fetch(new URL('/v1/chat/completions', url), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: 'Bearer ' + apiKey } : {}) },
       body: JSON.stringify({ model, temperature: 0, max_tokens: 96, chat_template_kwargs: { enable_thinking: false },
         messages: [{ role: 'system', content: instructions }, { role: 'user', content: JSON.stringify({ facts, history, clientMessage: text }) }],
         response_format: { type: 'json_schema', json_schema: { name: 'order_intent', strict: true, schema } },

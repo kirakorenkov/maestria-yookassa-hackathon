@@ -24,7 +24,7 @@ async function startDemo(t, network = false, extraEnv = {}, mockMcp = false) {
   const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1',
     MAESTRIA_STATE_PATH: join(directory, 'operations.sqlite'), ...extraEnv };
   if (!mockMcp) delete env.YOOKASSA_MCP_TOKEN;
-  delete env.DEMO_ORIGIN;
+  if (!extraEnv.DEMO_ORIGIN) delete env.DEMO_ORIGIN;
   if (network) env.DEMO_ORIGIN = 'http://' + mobileHost;
   const child = spawn(process.execPath, ['server.mjs'], {
     cwd: new URL('.', import.meta.url), env, stdio: ['ignore', 'pipe', 'pipe'],
@@ -380,4 +380,25 @@ test('HTTP: редактирование отправленной сметы с�
  assert.equal((await post(decision)).status,400);assert.equal((await post(request)).status,400);
  const reload=JSON.parse((await httpCall(demo.port,demo.localHost,undefined,undefined,path,cookie)).body);assert.deepEqual(reload.order.estimate.items,request.items);assert.equal(reload.estimateConsent.status,'waiting');
  assert.equal((await post({action:'respond_estimate',decision:'accepted',version:state.order.estimate.version,total:15000,estimateMessageId:state.estimateConsent.messageId})).status,200);
+});
+
+test('HTTPS: публичные посетители получают отдельные заказы и защищённую cookie', async t => {
+  const host = 'demo.example';
+  const origin = 'https://' + host;
+  const { port } = await startDemo(t, false, {
+    DEMO_ORIGIN: origin, MAESTRIA_PUBLIC_PREVIEW: '1', YOOKASSA_MCP_TOKEN: 'disabled-in-public',
+  }, true);
+  const path = '/api/order?case=old-estimate';
+  const first = await httpCall(port, host, null, null, path);
+  assert.equal(first.status, 200);
+  assert.match(first.headers['set-cookie'][0], /; Secure$/);
+  assert.equal(JSON.parse(first.body).paymentsEnabled, false);
+  const cookie = first.headers['set-cookie'][0].split(';')[0];
+  const marker = 'Реплика только первого посетителя';
+  const payload = { action: 'chat_message', author: 'Клиент', text: marker };
+  const submit = await httpCall(port, host, origin, payload, path, cookie);
+  assert.equal(submit.status, 200, submit.body);
+  assert.match((await httpCall(port, host, null, null, path, cookie)).body, new RegExp(marker));
+  assert.doesNotMatch((await httpCall(port, host, null, null, path)).body, new RegExp(marker));
+  assert.equal((await httpCall(port, host, 'http://' + host, payload, path, cookie)).status, 403);
 });
