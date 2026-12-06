@@ -52,14 +52,14 @@ fi
 model_env="$base/model.env"
 if [[ "${3:-false}" == true ]]; then
   if timeout 160 bash "$release/deploy/check-local-model.sh" "$base" "$node" "$release" >&2; then
-    printf 'MODEL_URL=http://127.0.0.1:8089\nMODEL_NAME=qwen3-0.6b\n' > "$base/local-model.env"
+    printf 'MODEL_URL=http://127.0.0.1:8090\nMODEL_NAME=qwen3-1.7b\n' > "$base/local-model.env"
     printf 'Проверка Qwen на Timeweb пройдена.\n' >&2
   else
     printf 'Малая Qwen не прошла проверку. Сохраняем подключение Qwen 4B.\n' >&2
     rm -f "$base/local-model.env"
   fi
 fi
-if [[ -f "$base/local-model.env" ]] && curl -fsS --max-time 2 http://127.0.0.1:8089/health >/dev/null; then
+if [[ -f "$base/local-model.env" ]] && curl -fsS --max-time 2 http://127.0.0.1:8090/health >/dev/null; then
   model_env="$base/local-model.env"
 fi
 

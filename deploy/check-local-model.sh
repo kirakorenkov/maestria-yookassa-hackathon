@@ -6,7 +6,7 @@ base=$1
 node=$2
 release=$3
 llama_dir="$base/bin/llama-b7300"
-model="$base/bin/Qwen3-0.6B-Q8_0.gguf"
+model="$base/bin/Qwen3-1.7B-IQ4_XS.gguf"
 if [[ ! -x "$llama_dir/llama-server" ]]; then
   mkdir -p "$llama_dir"
   archive="$base/bin/llama-b7300.tar.gz"
@@ -16,8 +16,8 @@ if [[ ! -x "$llama_dir/llama-server" ]]; then
   rm "$archive"
 fi
 if [[ ! -f "$model" ]]; then
-  curl -fsSL --retry 2 -o "$model.part" https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf
-  printf '%s  %s\n' 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031 "$model.part" | sha256sum --check --status
+  curl -fsSL --retry 2 -o "$model.part" https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/dcb19155b962dbb6389f4691a982043a8e651022/Qwen_Qwen3-1.7B-IQ4_XS.gguf
+  printf '%s  %s\n' 26bb1677b3dbd490e9b0e4e20b2356646f3a43819e795b39f772fdac07ba091d "$model.part" | sha256sum --check --status
   mv "$model.part" "$model"
 fi
 
@@ -34,18 +34,33 @@ if ldd "$llama_dir/libggml-cpu-x64.so" | grep -q 'libgomp.so.1 => not found'; th
   )
 fi
 
-if ! curl -fsS http://127.0.0.1:8089/health >/dev/null 2>&1; then
+old_pidfile="$base/local-model.pid"
+if [[ -s "$old_pidfile" ]]; then
+  old_pid=$(cat "$old_pidfile")
+  if ps -p "$old_pid" -o args= | grep -F "$llama_dir/llama-server" | grep -Fq "$base/bin/Qwen3-0.6B-Q8_0.gguf"; then
+    kill "$old_pid"
+    for attempt in {1..5}; do
+      kill -0 "$old_pid" 2>/dev/null || break
+      sleep 1
+    done
+  fi
+fi
+if ! curl -fsS http://127.0.0.1:8090/health >/dev/null 2>&1; then
+  awk '/MemAvailable:/ { exit ($2 < 1340000) }' /proc/meminfo || {
+    printf 'На VPS недостаточно свободной памяти для проверки Qwen 1.7B.\n' >&2
+    exit 1
+  }
   LD_LIBRARY_PATH="$llama_dir" GGML_BACKEND_PATH="$llama_dir/libggml-cpu-x64.so" nohup "$llama_dir/llama-server" \
-    --model "$model" --alias qwen3-0.6b --host 127.0.0.1 --port 8089 --ctx-size 4096 --parallel 1 --threads 1 --jinja \
-    </dev/null >"$base/local-model.log" 2>&1 &
-  printf '%s\n' "$!" > "$base/local-model.pid"
-  if ! curl -fsS --retry 8 --retry-delay 2 --retry-all-errors http://127.0.0.1:8089/health >/dev/null; then
+    --model "$model" --alias qwen3-1.7b --host 127.0.0.1 --port 8090 --ctx-size 4096 --parallel 1 --threads 1 --jinja \
+    </dev/null >"$base/qwen-17b.log" 2>&1 &
+  printf '%s\n' "$!" > "$base/qwen-17b.pid"
+  if ! curl -fsS --retry 8 --retry-delay 2 --retry-all-errors http://127.0.0.1:8090/health >/dev/null; then
     ldd "$llama_dir/libggml-cpu-x64.so" >&2
-    tail -n 35 "$base/local-model.log" >&2
+    tail -n 35 "$base/qwen-17b.log" >&2
     exit 1
   fi
 fi
 cd "$release"
-export MODEL_URL=http://127.0.0.1:8089 MODEL_NAME=qwen3-0.6b
+export MODEL_URL=http://127.0.0.1:8090 MODEL_NAME=qwen3-1.7b
 "$node" check-model.mjs
 ESTIMATE_CASE_FILTER='скриншот' ESTIMATE_REPORT="$base/local-model-estimate.json" "$node" check-estimate-scenarios.mjs
