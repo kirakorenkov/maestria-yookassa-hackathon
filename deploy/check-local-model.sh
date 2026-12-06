@@ -22,12 +22,13 @@ if [[ ! -f "$model" ]]; then
 fi
 
 if ! curl -fsS http://127.0.0.1:8089/health >/dev/null 2>&1; then
-  LD_LIBRARY_PATH="$llama_dir" nohup "$llama_dir/llama-server" \
+  LD_LIBRARY_PATH="$llama_dir" GGML_BACKEND_PATH="$llama_dir/libggml-cpu-x64.so" nohup "$llama_dir/llama-server" \
     --model "$model" --alias qwen3-0.6b --host 127.0.0.1 --port 8089 --ctx-size 4096 --parallel 1 --threads 1 --jinja \
     </dev/null >"$base/local-model.log" 2>&1 &
   printf '%s\n' "$!" > "$base/local-model.pid"
   if ! curl -fsS --retry 8 --retry-delay 2 --retry-all-errors http://127.0.0.1:8089/health >/dev/null; then
-    tail -n 25 "$base/local-model.log" >&2
+    ldd "$llama_dir/libggml-cpu-x64.so" >&2
+    tail -n 35 "$base/local-model.log" >&2
     exit 1
   fi
 fi
