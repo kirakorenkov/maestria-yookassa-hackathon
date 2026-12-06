@@ -8,6 +8,8 @@ Maestria помогает мастеру ателье принять оплат�
 
 [Посмотреть видео с тестовой оплатой на 10 000 ₽, 51 секунда](https://raw.githubusercontent.com/kirakorenkov/maestria-yookassa-hackathon/191c6d47649341af7630129444e0e99cca30de19/output.mp4)
 
+[Посмотреть частичный возврат по заказу М-076, 47 секунд](https://raw.githubusercontent.com/kirakorenkov/maestria-yookassa-hackathon/main/docs/demo-m076.mp4). В записи клиент оплачивает 9 500 ₽ и просит отменить срочность. Qwen выделяет просьбу, мастер подтверждает возврат 1 500 ₽, а ЮKassa подтверждает операцию. За пошив остаётся 8 000 ₽. [Версия приложения в записи](https://github.com/kirakorenkov/maestria-yookassa-hackathon/tree/85bad8da3fb279e708b9cab8c938886e8b1baae4).
+
 ## Попробуйте изменить заказ
 
 1. На главной нажмите **«Открыть заказ на жакет»**. В переписке клиент согласился на 12 000 ₽. В разделе **«Заказ и оплата»** уже учтена подкладка за 3 000 ₽.
