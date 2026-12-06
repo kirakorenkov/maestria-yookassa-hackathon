@@ -42,6 +42,7 @@ export function masterContext(session, text, plan) {
     clientMessage: text, history,
     event: plan.intent === 'agreement' ? 'agreement' : offer && plan.intent === 'new_item' ? 'quote' : plan.intent,
     alreadyIncluded: Boolean(plan.alreadyIncluded), requestedQuantity: plan.quantity, quantityRange: [1, 10],
+    unpricedItem: plan.requestedItem, unconfirmedItem: plan.unconfirmedItem,
     order: { ...facts, total: '[[ORDER_TOTAL]]', items }, catalog, offer,
   };
   if (offer && ['new_item', 'agreement'].includes(plan.intent)) {
@@ -57,6 +58,12 @@ export function masterContext(session, text, plan) {
     delete input.order.total;
     input.order.items = facts.items.map(([label]) => label);
     input.catalog = [];
+    if (plan.intent === 'new_item') {
+      // Цены прежних изделий провоцировали модель выдавать их за тариф новой услуги.
+      // Сохраняем порядок ролей, убирая из контекста только старые ценовые предложения.
+      input.history = history.map(line => ({ ...line, text: line.text
+        .replace(/[^.!?]*(?:₽|рубл[а-яё]*)[^.!?]*[.!?]?/giu, '').trim() || 'Обсуждали предыдущую смету.' }));
+    }
     if (offer) input.offer = { label: offer.label, quantity: offer.quantity, canApply: offer.canApply };
     const knownPrices = plan.intent === 'materials'
       ? Object.fromEntries(Object.entries(amounts).filter(([key]) => /^(?:ORDER_TOTAL|ITEM_\d+|UNIT_PRICE|LINE_TOTAL|PROPOSED_TOTAL)$/.test(key))) : {};
@@ -89,7 +96,9 @@ function turnBrief(context) {
     lines.push(`Клиент хочет ${context.requestedQuantity} костюма, вариант ещё не выбран.`,
       'Пошив двойки: [[CATALOG_SUIT_TWO]] за костюм; тройки: [[CATALOG_SUIT_THREE]] за костюм, ткань клиента. Уточни вариант.');
   } else if (context.event === 'new_item' && !context.alreadyIncluded) {
-    lines.push('Для запрошенного изделия нет готового расчёта. Обсуди уже названное изделие, уточни только недостающую деталь.');
+    lines.push(`Изделие в новой просьбе: ${context.unpricedItem ?? 'изделие из последней реплики клиента'}.`,
+      'Тариф для этого изделия не задан. В этом ответе не называй никаких денежных сумм. Обсуди уже названное изделие и уточни одну недостающую деталь: фасон или ткань.');
+    if (context.unconfirmedItem) lines.push(`До этого обсуждали: ${context.unconfirmedItem}. Клиент добавляет новое изделие, итоговый состав и смета ещё не согласованы. Не утверждай, что уже добавил что-либо.`);
   } else if (context.event === 'materials') {
     lines.push(`Обсуждаем ткань и фасон для ${offer?.label ?? order.title}. В базовый тариф входит пошив из ткани клиента. Ответь на конкретное пожелание, расчёт повторять не нужно.`);
   }
@@ -131,7 +140,9 @@ function validateReply(result, { input, amounts }) {
   if (quotesInstructions || requestsInternals(text) || /https?:|<[^>]+>|```|\p{Cf}/iu.test(text)) return 'Ответь только по заказу, без технических данных.';
   // Amounts are rendered from trusted slots, never from generated numbers or model arithmetic.
   const plain = text.replace(/\[\[([A-Z_0-9]+)\]\]/g, (match, key) => Object.hasOwn(amounts, key) ? '' : match);
-  if (/\[\[|\]\]|₽|рубл|копе[йе]|\$|€|доллар|евро|тысяч|миллион|\d[\d\s.,]*\d{2}/iu.test(plain)) return 'Денежные суммы пиши только разрешёнными маркерами.';
+  if (/\[\[|\]\]|₽|рубл|копе[йе]|\$|€|доллар|евро|тысяч|миллион|\d[\d\s.,]*\d{2}/iu.test(plain)) return input.unpricedItem
+    ? `Цена для изделия «${input.unpricedItem}» не задана. Не называй цену, уточни фасон или ткань.`
+    : 'Денежные суммы пиши только разрешёнными маркерами.';
   const statedAmounts = [...text.matchAll(/\[\[([A-Z_0-9]+)\]\]/g)].map(([, key]) => amounts[key]);
   if (/\[стоимость обсуждалась выше\]|\[сумма из переписки, не тариф\]|\[прежняя стоимость\]/iu.test(text)) return 'Не цитируй обозначение скрытой цены. Ответь по детали клиента без расчёта.';
   if (input.needsSuitVariant && (!/двойк/iu.test(text) || !/тройк/iu.test(text))) return 'Вариант ещё не выбран: спроси двойку или тройку. Не выбирай за клиента.';

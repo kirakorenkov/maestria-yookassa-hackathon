@@ -90,11 +90,15 @@ export async function planOrderTurn(session, request, classify) {
     /пошив|сшить|сшей|добав|давай|ещ[её]|двойк|двоек|тройк|троек|костюм/iu.test(text) && (parsed.productId || /костюм/iu.test(text))) intent = 'new_item';
   const previousOffer = session.estimateOffer;
   const unsupported = unsupportedGarment(text);
-  if (unsupported) productId = null;
+  if (unsupported && source !== 'guard' && source !== 'fallback') { productId = null; intent = 'new_item'; }
   const fabricFollowup = intent === 'materials' && previousOffer &&
     !/ваш[аеиу].{0,15}ткан|ткан.{0,15}(?:ателье|у вас)|включ.{0,15}ткан/iu.test(text);
   session.estimateOffer = fabricFollowup ? previousOffer : null;
   const response = { author: 'Мастер', intent, source, productId: productId ?? 'none', quantity };
+  if (unsupported) {
+    response.requestedItem = text.match(/пальто|рубашк[а-яё]*|блуз[а-яё]*|плащ[а-яё]*|сорочк[а-яё]*|жилет[а-яё]*|куртк[а-яё]*|шорт[а-яё]*|комбинезон[а-яё]*/iu)?.[0];
+    response.unconfirmedItem = previousOffer?.label ?? serviceCatalog[history.findLast(line => line.author === 'Мастер')?.productId]?.label;
+  }
   if (intent === 'new_item' && !productId) response.catalogFamily = !unsupported && [text, ...history.map(line => line.text)].some(line => /костюм/iu.test(line)) ? 'suit' : null;
   if (source === 'fallback') throw new Error('Не удалось понять сообщение. Попробуйте отправить его ещё раз.');
   if (intent === 'new_item' && serviceCatalog[productId] && Number.isInteger(quantity) && quantity >= 1 && quantity <= 10) {

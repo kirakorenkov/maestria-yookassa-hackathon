@@ -128,3 +128,10 @@ export function renderSummary(summary) {
   }));
   get('summary-view').hidden = false;
 }
+
+// Возврат меняет остаток оплаты, а не исходную стоимость заказа.
+export function paymentAmounts({ order, payment, refund, operationConflict }) {
+  if (payment?.status !== 'succeeded' || operationConflict) return [];
+  const returned = refund?.status === 'succeeded' ? refund.total : 0;
+  return [['Оплачено', order.estimate.total], ['Возвращено', returned], ['Осталось оплачено', order.estimate.total - returned]];
+}

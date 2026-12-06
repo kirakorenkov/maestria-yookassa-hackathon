@@ -4,3 +4,8 @@ node_modules/
 *.log
 .local/
 /.maestria/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride

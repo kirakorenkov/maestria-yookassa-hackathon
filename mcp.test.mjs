@@ -53,6 +53,16 @@ test('обновление каталога отзывает инструмен�
   assert.deepEqual(toolCalls, []);
 });
 
+test('названия списков из документации сопоставляются с реальным каталогом', async () => {
+  const { client, toolCalls } = catalogClient({ first: { tools: ['create_payment', 'get_payment', 'get_receipts_list', 'get_refunds_list', 'create_refund', 'get_refund'] } });
+  const capabilities = await client.capabilities();
+  assert.equal(capabilities.receipts, true);
+  assert.equal(capabilities.createRefund, true);
+  await client.callTool('get_receipts', { payment_id: 'fixture' });
+  await client.callTool('get_refunds', { payment_id: 'fixture' });
+  assert.deepEqual(toolCalls, ['get_receipts_list', 'get_refunds_list']);
+});
+
 test('чтение доступно отдельно, а неполный набор для возврата не разрешает его создание', async () => {
   const { client } = catalogClient({ first: { tools: ['get_payment', 'get_receipts', 'get_refund', 'create_refund'] } });
   assert.deepEqual(await client.capabilities(), {

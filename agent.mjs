@@ -1,6 +1,8 @@
+import { estimateConsent, syncEstimateConsent } from './estimate-consent.mjs';
 import { randomUUID } from 'node:crypto';
 import { order, phases, scenarioList } from './scenarios.mjs';
 import { checkRefund, createRefund, refundableItem } from './refund.mjs';
+import { serviceCatalog, isEstimateConsent } from './estimates.mjs';
 
 const agreementKinds = ['condition', 'agreement', 'none'];
 const reasonText = {
@@ -97,11 +99,27 @@ function testReceipt(label, amount) {
 }
 
 function paymentArguments(order) {
+  const rows = order.estimate.items.filter(([, value]) => typeof value === 'number' && value > 0);
+  if (!Number.isSafeInteger(order.estimate.total) || order.estimate.total <= 0 ||
+    rows.some(([, value]) => !Number.isSafeInteger(value)) || rows.reduce((sum, [, value]) => sum + value, 0) !== order.estimate.total) {
+    throw new Error('Проверьте сумму и позиции текущей сметы перед оплатой.');
+  }
   const amount = { value: order.estimate.total.toFixed(2), currency: 'RUB' };
+  const receipt = testReceipt(order.title, amount);
+  receipt.items = rows.map(([label, value]) => {
+    const addition = order.estimate.additions?.find(item => {
+      const name = serviceCatalog[item.productId]?.label;
+      return label === name || label === `${name} × ${item.quantity}`;
+    });
+    const quantity = order.estimate.customItems?.find(item => item.label === label)?.quantity ?? addition?.quantity ?? 1;
+    const cents = value * 100;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10 || cents % quantity) throw new Error('Проверьте количество и цену единицы в смете.');
+    return { ...testReceipt(label.slice(0, 128), { value: (value / quantity).toFixed(2), currency: 'RUB' }).items[0], quantity };
+  });
   return {
     amount,
-    description: 'Maestria — тестовая оплата заказа ' + order.id,
-    receipt: testReceipt(order.title, amount),
+    description: `Maestria — заказ ${order.id}, смета ${order.estimate.version}`.slice(0, 250),
+    receipt,
   };
 }
 
@@ -160,8 +178,8 @@ function canRestart(session) {
 export function snapshot(session) {
   const { order } = session;
   return {
-    scenarios: scenarioList, phases, order: { ...order, chat: session.chat,
-      ...(order.afterPayment && { afterPayment: session.afterPayment }) },
+    scenarios: scenarioList, phases, estimateConsent: estimateConsent(session), order: { ...order, chat: session.chat,
+      ...(session.afterPayment.length && { afterPayment: session.afterPayment }) },
     confirmed: !session.operationConflict && session.approvedVersion === order.estimate.version,
     draft: session.draft, refundOffer: session.refundOffer, refund: session.refund, refundUncertain: session.refundUncertain,
     payment: session.payment, uncertain: session.uncertain, receipt: session.receipt,
@@ -211,6 +229,10 @@ async function analyzeAgreement(session, lines, decide, latest) {
       reason = acceptedTotal === session.order.estimate.total ? 'agreed' : 'old_estimate';
     }
     if (evidence.acceptedEstimateVersion === session.order.estimate.version && evidence.acceptedEstimateTotal === session.order.estimate.total) reason = 'agreed';
+    const previous = lines[lines.findIndex(line => line.id === evidence.id) - 1];
+    if (previous?.author === 'Мастер' && previous.source === 'estimate' &&
+      previous.estimateVersion === session.order.estimate.version && previous.estimateTotal === session.order.estimate.total &&
+      isEstimateConsent(evidence.text, { total: session.order.estimate.total, price: session.order.estimate.total })) reason = 'agreed';
   }
   const paymentApprovalBlocked = fromNewMessage && reason !== 'agreed';
   const message = paymentApprovalBlocked ? 'Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.' : reasonText[reason];
@@ -271,6 +293,7 @@ export async function runAgent(session, request, decide, callTool, operationStor
   if (session.busy) return snapshot(session);
   operationStore?.restore(session);
   const { action } = request;
+  if (['confirm','retry'].includes(action)) syncEstimateConsent(session);
   const { order } = session;
   const status = session.payment?.status;
   if (!['analyze', 'analyze_message', 'confirm', 'check', 'retry', 'receipt', 'reset', 'draft',
@@ -289,6 +312,8 @@ export async function runAgent(session, request, decide, callTool, operationStor
   if (action === 'confirm' && request.version !== order.estimate.version) {
     throw new Error('Смета обновилась. Откройте актуальную версию заказа.');
   }
+  if (['confirm', 'retry'].includes(action) && order.estimate.total <= 0) throw new Error('Пустой заказ нельзя оплатить.');
+  if (['confirm', 'retry'].includes(action) && ['waiting','rejected','needs_review'].includes(estimateConsent(session).status)) throw new Error('Клиент должен подтвердить текущую версию сметы.');
   if (['confirm', 'retry'].includes(action) && session.last?.paymentApprovalBlocked) {
     throw new Error('Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.');
   }
@@ -390,11 +415,12 @@ export async function runAgent(session, request, decide, callTool, operationStor
 
     const shouldCreate = (action === 'confirm' && !session.payment) || action === 'retry';
     if (shouldCreate && session.approvedVersion === order.estimate.version && !session.uncertain) {
+      const args = paymentArguments(order);
       // После сетевого сбоя платёж мог уже появиться. Повтор возможен только после сверки.
       session.uncertain = true;
       const paymentStarted = performance.now();
       const payment = await trackCreation(session, 'payment',
-        () => callTool('create_payment', paymentArguments(order)), operationStore);
+        () => callTool('create_payment', args), operationStore);
       if (payment?.id === session.payment?.id) throw new Error('ЮKassa вернула прежний платёж.');
       session.payment = readPayment(payment, order, 'create_payment');
       session.uncertain = false;

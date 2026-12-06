@@ -36,3 +36,14 @@ test('прежняя смета без реплики согласия не вы
   const order = { ...skirt, previousEstimate: { total: 9500 }, estimate: { ...skirt.estimate, total: 34500, version: 3 } };
   assert.deepEqual(orderFacts({ order }).amounts, [['Прежняя смета', 9500], ['Текущая смета', 34500]]);
 });
+
+test('оплата и возврат показаны отдельно: стоимость сохраняется, остаток меняется только после succeeded', async () => {
+  const { paymentAmounts } = await import('./public/workspace.js');
+  const order = { estimate: { total: 10000 } }, payment = { status: 'succeeded' };
+  assert.deepEqual(paymentAmounts({order,payment}), [['Оплачено',10000],['Возвращено',0],['Осталось оплачено',10000]]);
+  assert.deepEqual(paymentAmounts({order,payment,refund:{status:'pending',total:2000}}), [['Оплачено',10000],['Возвращено',0],['Осталось оплачено',10000]]);
+  assert.deepEqual(paymentAmounts({order,payment,refund:{status:'succeeded',total:2000}}), [['Оплачено',10000],['Возвращено',2000],['Осталось оплачено',8000]]);
+  assert.deepEqual(paymentAmounts({order,payment,refund:{status:'succeeded',total:10000}}), [['Оплачено',10000],['Возвращено',10000],['Осталось оплачено',0]]);
+  assert.equal(order.estimate.total,10000);
+  assert.deepEqual(paymentAmounts({order,payment,operationConflict:true}), []);
+});

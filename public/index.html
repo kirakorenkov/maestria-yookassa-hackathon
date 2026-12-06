@@ -14,8 +14,9 @@
     <div class="top-inner shell">
       <a class="wordmark" href="/" aria-label="Maestria, сценарии">Maestria</a>
       <nav class="site-links" aria-label="Основная навигация">
-        <a id="map-link" href="/">Сценарии</a>
-        <a id="summary-link" href="/?view=summary">Сводка заказов</a>
+        <a id="map-link" href="/">Заказы</a>
+        <a href="/?view=purchases" id="purchases-link">Покупки</a>
+        <a id="summary-link" href="/?view=summary">Сводка</a>
       </nav>
     </div>
   </header>
@@ -23,7 +24,7 @@
     <p id="page-error" class="error" role="alert" hidden></p>
     <section id="map-view" class="screen" hidden>
       <div class="page-head map-head">
-        <h1>Карта сценариев</h1>
+        <div><p class="section-caption">Рабочее пространство ателье</p><h1>Заказы</h1></div>
       </div>
       <div class="map-highlights" id="map-highlights"></div>
       <section class="other-cases" aria-labelledby="other-title">
@@ -37,17 +38,70 @@
       <p class="summary-empty" id="summary-empty">Сводка заполнится после проверки оплат. <a href="/">Выбрать сценарий</a></p>
       <ul class="summary-orders" id="summary-orders"></ul>
     </section>
+    <section id="purchases-view" class="screen" hidden>
+      <div class="page-head"><div><p class="section-caption">Оплаты и возвраты</p><h1>История покупок</h1></div><button type="button" class="secondary" id="refresh-purchases">Обновить</button></div>
+      <p>Покупки тестового магазина ЮKassa. Откройте чек или напишите в чате: «Верните оплату за рубашку по чеку №…».</p>
+      <p id="purchases-status" role="status"></p>
+      <div id="purchases-list" class="purchase-list"></div>
+      <button type="button" class="secondary" id="more-purchases" hidden>Ещё покупки</button>
+    </section>
     <section id="order-view" class="screen" hidden>
       <div class="order-bar">
-        <a class="return-link" href="/">← К сценариям</a>
+        <a class="return-link" id="order-back" href="/">← Все заказы</a>
         <label class="scenario-switch"><span class="sr-only">Другой сценарий</span><select id="scenario-picker"></select></label>
       </div>
       <div class="page-head order-head">
         <div><h1 id="order-title">Заказ</h1><p class="meta" id="order-id"></p></div>
         <button type="button" class="quiet" id="reset" hidden>Начать заново</button>
       </div>
-      <div class="order-grid">
+      <nav class="workspace-tabs" aria-label="Разделы заказа">
+        <button type="button" data-workspace-view="chat" aria-pressed="true">Переписка</button>
+        <button type="button" data-workspace-view="details" aria-pressed="false">Заказ и оплата <span id="review-count" hidden>1</span></button>
+        <button type="button" id="agent-button" data-workspace-view="activity" aria-pressed="false">Действия</button>
+      </nav>
+      <div id="workspace-layout" class="workspace-layout">
+      <section class="chat-workspace" id="chat-panel" aria-labelledby="conversation-title">
+        <div class="drawer-head">
+          <h2 id="conversation-title">Чат с мастером</h2>
+<span class="chat-mode">Ручная переписка</span>
+        </div>
+        <p class="chat-disclosure meta" id="chat-context">Договорённости с клиентом — в переписке. Проверка и подтверждение — в заказе.</p>
+        <div class="drawer-body" id="chat-scroll"><ol class="messages" id="messages"></ol></div>
+        <div class="chat-actions">
+          <span class="meta" id="chat-action-hint">После обсуждения условий</span>
+          <button type="button" id="calculate-estimate" class="secondary">Рассчитать смету</button>
+          <button type="button" id="prepare-chat-refund" class="secondary" hidden>Разобрать возврат</button>
+        </div>
+        <form class="message-form" id="message-form" hidden>
+          <div class="chat-tools">
+            <div class="chat-author" role="group" aria-label="Писать от имени">
+              <button type="button" data-chat-author="Клиент" aria-pressed="true">Клиент</button>
+              <button type="button" data-chat-author="Мастер" aria-pressed="false">Мастер</button>
+            </div>
+
+          </div>
+          <label for="client-message" id="message-label">Сообщение клиента</label>
+          <textarea id="client-message" rows="2" maxlength="500" required></textarea>
+          <p id="chat-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="primary" id="analyze-message" disabled>Отправить</button>
+        </form>
+      </section>
+      <aside id="order-details" class="order-details" aria-label="Заказ и оплата">
+        <section id="review-panel" class="review-panel" aria-labelledby="review-title" hidden>
+          <p class="section-caption">Следующий шаг · мастер</p>
+          <h2 id="review-title">Проверка изменений</h2>
+          <ol id="review-content" class="review-content"></ol>
+          <section id="refund-review" hidden>
+            <p id="refund-description"></p>
+            <dl id="refund-breakdown" class="review-breakdown"></dl>
+            <details class="operation-reference"><summary>Исходный платёж</summary><p id="refund-reference"></p></details>
+            <p class="confirmation-note">Подтвердите возврат после проверки позиций. Деньги вернутся на исходный способ оплаты.</p>
+            <button type="button" class="primary" id="confirm-refund">Подтвердить возврат</button>
+            <button type="button" class="quiet" data-workspace-view="chat">Обсудить с клиентом</button>
+          </section>
+        </section>
         <section class="decision" id="decision" aria-labelledby="stage">
+          <p class="section-caption" id="decision-caption">Оплата и возвраты</p>
           <h2 id="stage" class="stage">Согласование сметы</h2>
           <p id="assistant-message" role="status" hidden></p>
           <p id="error" class="error" role="alert" hidden></p>
@@ -72,54 +126,34 @@
             <p class="meta" id="estimate-version"></p>
           </div>
           <dl class="estimate" id="estimate"></dl>
-          <div class="total"><span>Итого</span><strong id="estimate-total"></strong></div>
+          <div class="total"><span>Стоимость заказа</span><strong id="estimate-total"></strong></div>
+          <button type="button" class="secondary" id="edit-estimate">Редактировать смету</button>
+          <button type="button" class="primary" id="send-estimate">Отправить смету клиенту</button>
         </section>
-      </div>
-      <div class="dock" aria-label="Переписка и действия агента" role="group">
-        <button class="dock-button" id="agent-button" type="button" data-panel="agent-panel" aria-haspopup="dialog" aria-controls="agent-panel" aria-label="Действия агента">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01"/></svg><span class="dock-label" aria-hidden="true">Агент</span>
-        </button>
-        <button class="dock-button chat-button" type="button" data-panel="chat-panel" aria-haspopup="dialog" aria-controls="chat-panel" aria-label="Чат с мастером">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2zM7 9h9m-9 4h6"/></svg><span class="dock-label" aria-hidden="true">Чат</span>
-        </button>
-      </div>
-      <dialog class="order-drawer" id="chat-panel" aria-labelledby="conversation-title">
-        <div class="drawer-head">
-          <h2 id="conversation-title">Чат с мастером</h2>
-          <form method="dialog"><button type="submit" class="icon-close" aria-label="Закрыть чат" autofocus>×</button></form>
-        </div>
-        <p class="chat-disclosure meta">Виртуальный мастер · учебный заказ</p>
-        <div class="drawer-body" id="chat-scroll"><ol class="messages" id="messages"></ol></div>
-        <form class="message-form" id="message-form" hidden>
-          <div class="chat-author" role="group" aria-label="Писать от имени">
-            <button type="button" data-chat-author="Клиент" aria-pressed="true">Клиент</button>
-            <button type="button" data-chat-author="Мастер" aria-pressed="false">Мастер</button>
-          </div>
-          <label for="client-message" id="message-label">Сообщение клиента</label>
-          <textarea id="client-message" rows="2" maxlength="500" required></textarea>
-          <p id="chat-error" class="error" role="alert" hidden></p>
-          <button type="submit" class="primary" id="analyze-message" disabled>Отправить</button>
+        <form id="estimate-editor" class="estimate-panel" hidden>
+          <p class="section-caption">Редактирование · мастер</p>
+          <h2>Состав и стоимость</h2>
+          <p class="meta">Стоимость указывается за всю строку. Изменённую смету клиент подтверждает заново.</p>
+          <div id="estimate-editor-rows"></div>
+          <button type="button" class="secondary" id="estimate-add-row">Добавить позицию</button>
+          <p class="proposal-total" id="estimate-editor-total" aria-live="polite"></p>
+          <p id="estimate-editor-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="primary">Сохранить и отправить клиенту</button>
+          <button type="button" class="quiet" id="estimate-editor-cancel">Отмена</button>
         </form>
-      </dialog>
-      <dialog class="order-drawer" id="agent-panel" aria-labelledby="history-title">
+      </aside>
+      </div>
+      <section class="activity-workspace" id="agent-panel" hidden aria-labelledby="history-title">
         <div class="drawer-head">
           <h2 id="history-title">Действия агента</h2>
-          <form method="dialog"><button type="submit" class="icon-close" aria-label="Закрыть журнал" autofocus>×</button></form>
+<span class="meta">История проверок</span>
         </div>
         <div class="drawer-body history">
           <p id="mcp-capabilities" class="meta" aria-live="polite" hidden></p>
           <p class="meta" id="empty-log">Запустите проверку, чтобы увидеть действия агента.</p>
           <ol id="journal"></ol>
         </div>
-      </dialog>
-      <dialog class="confirm-dialog" id="refund-dialog" aria-labelledby="refund-title">
-        <h2 id="refund-title">Подтвердить тестовый возврат</h2>
-        <p id="refund-description"></p>
-        <div class="controls">
-          <button type="button" class="primary" id="confirm-refund">Подтвердить возврат</button>
-          <form method="dialog"><button class="secondary" autofocus>Отмена</button></form>
-        </div>
-      </dialog>
+      </section>
     </section>
   </main>
   <footer class="site-footer shell"><span>Maestria</span><span id="demo-mode">Демо ЮKassa</span></footer>

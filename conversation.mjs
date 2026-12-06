@@ -1,6 +1,6 @@
-import { newSession, runAgent } from './agent.mjs';
-import { isEstimateConsent } from './estimates.mjs';
-import { runMasterAgent, writeMasterReply } from './master-agent.mjs';
+import { shouldAnalyzeRefundChat } from './refund-context.mjs';
+import { runAgent } from './agent.mjs';
+import { runMasterAgent } from './master-agent.mjs';
 
 function append(session, author, text, details = {}) {
   const key = session.payment?.status === 'succeeded' ? 'afterPayment' : 'chat';
@@ -10,7 +10,7 @@ function append(session, author, text, details = {}) {
   return line;
 }
 
-export async function converse(session, request, { classify, speak, decide, store }) {
+export async function converse(session, request, { classify, speak, decide, analyzeRefundChat, autoReply = false }) {
   const text = typeof request.text === 'string' ? request.text.trim() : '';
   if (!text || text.length > 500) throw new Error('Введите сообщение длиной от 1 до 500 символов.');
   if (session.busy) throw new Error('Дождитесь завершения текущего действия.');
@@ -27,26 +27,30 @@ export async function converse(session, request, { classify, speak, decide, stor
       paymentApprovalBlocked: true, message: 'После сообщения мастера проверьте актуальную договорённость с клиентом.' };
     return reply;
   }
-  const offer = session.estimateOffer;
-  const lastMaster = session.masterChat.at(-1);
-  if (offer && lastMaster?.offerId === offer.id && isEstimateConsent(text, offer)) {
-    session.busy = true;
-    try {
-      const generated = await writeMasterReply(session, text, { intent: 'agreement', quantity: offer.quantity }, speak);
-      const next = store.applyEstimate(session, offer.id, text, generated);
-      const masterChat = [...session.masterChat, { author: 'Клиент', text }];
-      Object.assign(session, newSession(next), { masterChat });
-      store.restore(session);
-      const evidence = next.chat.findLast(line => line.author === 'Клиент');
-      session.last = { reason: 'agreed', evidenceId: evidence.id, paymentApprovalBlocked: false,
-        message: 'Клиент согласовал новую стоимость в переписке.' };
-      const reply = { author: 'Мастер', text: generated, intent: 'agreement', source: 'model' };
-      session.masterChat = [...masterChat, reply].slice(-24);
-      return reply;
-    } finally { session.busy = false; }
+  if (!autoReply) {
+    const reply = { author, text, intent: 'manual', source: 'human' };
+    append(session, author, text);
+    session.masterChat = [...session.masterChat, reply].slice(-24);
+    session.estimateOffer = null;
+    session.refundOffer = null;
+    session.last = { reason: session.payment?.status === 'succeeded' ? 'refund_review' : 'missing_consent', paymentApprovalBlocked: true,
+      message: session.payment?.status === 'succeeded' ? 'Переписка обновлена. Можно разобрать просьбу о возврате.' : 'Переписка обновлена. Рассчитайте смету отдельной кнопкой.' };
+    if (session.payment?.status === 'succeeded' && analyzeRefundChat && shouldAnalyzeRefundChat(session, text)) {
+      try { await analyzeRefundChat(session); }
+      catch { session.refundOffer = null; session.last = { reason: 'refund_review', message: 'Не удалось подготовить возврат. Повторите разбор просьбы. Деньги не возвращались.' }; }
+    }
+    return reply;
   }
-
-  const reply = await runMasterAgent(session, { text }, classify, speak);
+  // Диалог использует цены для ответа, но его предложения не становятся сметой.
+  session.estimateOffer = null;
+  session.busy = true;
+  let reply;
+  try {
+    const dialogue = { ...session, busy: false, estimateOffer: null };
+    reply = await runMasterAgent(dialogue, { text }, classify, speak);
+    delete reply.offerId;
+    session.masterChat = dialogue.masterChat;
+  } finally { session.busy = false; }
   const canAnalyze = ['payment', 'refund'].includes(reply.intent) &&
     (!session.payment || session.payment.status !== 'succeeded' || (session.order.refundLine && !session.refund && !session.refundUncertain));
   if (canAnalyze) {

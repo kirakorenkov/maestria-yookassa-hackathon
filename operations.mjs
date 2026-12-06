@@ -42,6 +42,11 @@ export function openOperationStore(path) {
       order_id TEXT PRIMARY KEY,
       payload TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS order_chats (
+      session_id TEXT NOT NULL, order_id TEXT NOT NULL,
+      estimate_version INTEGER NOT NULL, estimate_total REAL NOT NULL,
+      payload TEXT NOT NULL, PRIMARY KEY (session_id, order_id)
+    ) STRICT;
   `);
   const read = db.prepare('SELECT estimate_version, estimate_total, revision, state FROM order_operations WHERE order_id = ?');
   const insert = db.prepare(`INSERT INTO order_operations (order_id, estimate_version, estimate_total, revision, state)
@@ -49,20 +54,43 @@ export function openOperationStore(path) {
   const update = db.prepare(`UPDATE order_operations SET estimate_version = ?, estimate_total = ?,
     revision = revision + 1, state = ? WHERE order_id = ? AND revision = ?`);
   const revisions = new WeakMap();
+  const allOperations = db.prepare('SELECT order_id, state FROM order_operations');
   const readEstimate = db.prepare('SELECT payload FROM order_estimates WHERE order_id = ?');
   const writeEstimate = db.prepare(`INSERT INTO order_estimates (order_id, payload) VALUES (?, ?)
     ON CONFLICT(order_id) DO UPDATE SET payload = excluded.payload`);
+  const readChat = db.prepare('SELECT * FROM order_chats WHERE session_id = ? AND order_id = ?');
+  const writeChat = db.prepare(`INSERT INTO order_chats VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(session_id, order_id) DO UPDATE SET estimate_version = excluded.estimate_version,
+      estimate_total = excluded.estimate_total, payload = excluded.payload`);
 
   function currentOrder(scenario) {
     const row = readEstimate.get(scenario.id);
     if (!row) return scenario;
     const order = JSON.parse(row.payload);
     order.estimate.items = order.estimate.items.map(([label, value]) => [label.replace(/ · демо$/u, ''), value]);
+    // Старые сохранённые сметы ещё не содержат связи строк исходного заказа.
+    const labels = new Set(order.estimate.items.map(([label]) => label));
+    order.estimate.itemDependencies = Object.fromEntries(Object.entries({
+      ...scenario.estimate.itemDependencies, ...order.estimate.itemDependencies,
+    }).filter(([child, parent]) => labels.has(child) && labels.has(parent)));
     return order;
   }
 
   return {
     currentOrder,
+    saveChat(sessionId, session) {
+      writeChat.run(sessionId, session.order.id, session.order.estimate.version, session.order.estimate.total,
+        JSON.stringify({ chat: session.chat, afterPayment: session.afterPayment, masterChat: session.masterChat }));
+    },
+    restoreChat(sessionId, session) {
+      const row = readChat.get(sessionId, session.order.id);
+      if (!row || row.estimate_version !== session.order.estimate.version || row.estimate_total !== session.order.estimate.total) return;
+      const saved = JSON.parse(row.payload);
+      Object.assign(session, saved);
+      if (session.chat.length > session.order.chat.length || session.afterPayment.length > (session.order.afterPayment?.length ?? 0)) {
+        session.last = { reason: 'missing_consent', paymentApprovalBlocked: true, message: 'Переписка восстановлена. Проверьте актуальную смету.' };
+      }
+    },
     applyEstimate(session, offerId, consentText, masterReply) {
       const next = validateEstimateOffer(session, offerId);
       if (consentText !== undefined) {
@@ -113,6 +141,15 @@ export function openOperationStore(path) {
       const state = JSON.stringify(Object.fromEntries(Object.keys(emptyState).map(key => [key, session[key]])));
       db.exec('BEGIN IMMEDIATE');
       try {
+        if (session.refundUncertain && session.payment?.id) {
+          for (const other of allOperations.all()) {
+            if (other.order_id === id) continue;
+            const saved = JSON.parse(other.state);
+            if (saved.payment?.id === session.payment.id && (saved.refundUncertain || (saved.refund && saved.refund.status !== 'canceled'))) {
+              throw new OperationConflictError('По этому платежу уже выполняется возврат. Сверьте историю покупок.');
+            }
+          }
+        }
         const actual = currentOrder(session.order);
         if (!reconciliation && (actual.estimate.version !== estimate.version || actual.estimate.total !== estimate.total)) {
           throw new OperationConflictError('Смета изменилась. Обновите карточку перед платёжным действием.');
