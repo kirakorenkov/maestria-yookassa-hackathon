@@ -28,6 +28,9 @@ export function createRefundChatClient(url, model, apiKey) {
 
 const full = /весь\s+заказ|заказ\s+целиком|всю\s+оплату|все\s+деньги|всю\s+сумму|полный\s+возврат|отмен[а-яё]*\s+(?:весь\s+)?заказ/iu;
 const money = text => [...text.matchAll(/(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)\s*(?:₽|руб[а-яё]*\.?)/giu)].map(match => Number(match[1].replace(/\s/gu, '')));
+const keptGarment = new RegExp(
+  '(?<!\\p{L})(?:' + garmentPattern.source + ')\\s+(?:шь[её]м|оставляем|сохраняем)(?!\\p{L})', 'giu',
+);
 const normalize = text => text.toLowerCase().replace(/ё/gu, 'е');
 
 export async function prepareChatRefund(session, extract) {
@@ -58,7 +61,9 @@ export async function prepareChatRefund(session, extract) {
       paidTotal: session.order.estimate.total, currency: 'RUB' });
     if (!decision || !['line', 'all'].includes(decision.kind) || decision.evidence !== latest.id) return review('Не удалось однозначно определить возврат. Уточните позицию или возврат всей оплаты.');
     const positionNumbers = [...latest.text.matchAll(/позици[яюией]*\s*(?:№|номер|#)?\s*(\d+)/giu)].map(match => Number(match[1]) - 1);
-    const keys = [...latest.text.matchAll(garmentPattern)].map(match => priceKey(match[0]));
+    // Изделие, которое клиент прямо оставил в заказе, не входит в просьбу о возврате.
+    const scopeText = latest.text.replace(keptGarment, '');
+    const keys = [...scopeText.matchAll(garmentPattern)].map(match => priceKey(match[0]));
     const candidates = paidItems.filter(item => {
       if (positionNumbers.includes(item.index)) return true;
       if (positionNumbers.length) return false;
@@ -66,7 +71,7 @@ export async function prepareChatRefund(session, extract) {
       if (keys.some(key => itemKeys.includes(key))) return true;
       if (/срочност|доплат|надбавк|ускор/iu.test(latest.text) && /срочност|доплат|надбавк|ускор/iu.test(item.label)) return true;
       const words = normalize(item.label).match(/[а-я]{4,}/gu) ?? [];
-      return words.filter(word => !['пошив', 'услуга'].includes(word)).some(word => normalize(latest.text).includes(word.slice(0, -1)));
+      return words.filter(word => !['пошив', 'услуга'].includes(word)).some(word => normalize(scopeText).includes(word.slice(0, -1)));
     });
     let selected;
     if (decision.kind === 'all') {

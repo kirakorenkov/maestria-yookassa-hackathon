@@ -113,3 +113,17 @@ test('предыдущий возврат и подмена состава за�
     assert.equal(s.refund, null);
   }
 });
+
+test('сценарий юбки возвращает только срочность, когда клиент оставляет пошив', async () => {
+  const order = scenarios.find(item => item.key === 'partial-refund');
+  const session = newSession(order);
+  session.payment = { id: 'paid-skirt-test', status: 'succeeded' };
+  const id = session.afterPayment.at(-1).id;
+  const extract = plan('line', 1, id);
+  const offer = await prepareChatRefund(session, extract);
+  assert.equal(offer?.total, 1500);
+  assert.deepEqual(offer.items.map(item => item.label), ['Срочность']);
+  assert.equal(await prepareChatRefund(session, plan('line', 0, id)), null);
+  session.afterPayment = [{ id, author: 'Клиент', text: 'Верните деньги за юбку и срочность.' }];
+  assert.equal(await prepareChatRefund(session, extract), null);
+});
