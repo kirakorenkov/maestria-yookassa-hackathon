@@ -76,7 +76,7 @@ createServer(async (req, res) => {
       const current = operationStore.currentOrder(scenarios.find(scenario => scenario.key === item.key));
       return { ...item, total: current.estimate.total,
         ...(current.previousEstimate && { previousTotal: current.previousEstimate.total }) };
-    }) }), paymentsEnabled: Boolean(mcp), shopId: process.env.YOOKASSA_SHOP_ID ?? null }));
+    }) }), publicPreview, paymentsEnabled: Boolean(mcp), shopId: process.env.YOOKASSA_SHOP_ID ?? null }));
   if (req.method === 'GET') {
     if (path === '/') return send(res, 200, 'text/html; charset=utf-8', page);
     if (path === '/demo.css') return send(res, 200, 'text/css; charset=utf-8', css);

@@ -234,8 +234,8 @@ async function analyzeAgreement(session, lines, decide, latest) {
       previous.estimateVersion === session.order.estimate.version && previous.estimateTotal === session.order.estimate.total &&
       isEstimateConsent(evidence.text, { total: session.order.estimate.total, price: session.order.estimate.total })) reason = 'agreed';
   }
-  const paymentApprovalBlocked = fromNewMessage && reason !== 'agreed';
-  const message = paymentApprovalBlocked ? 'Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.' : reasonText[reason];
+  const paymentApprovalBlocked = reason !== 'agreed';
+  const message = fromNewMessage && paymentApprovalBlocked ? 'Для оплаты нужна реплика клиента с безусловным согласием на текущую сумму.' : reasonText[reason];
   session.last = { reason, message, evidenceId: evidence?.id ?? latestId, paymentApprovalBlocked };
   log(session, 'Qwen', reason, started, evidence?.id);
 }
@@ -409,6 +409,7 @@ export async function runAgent(session, request, decide, callTool, operationStor
 
     if (action === 'confirm') {
       if (!session.last) throw new Error('Сначала проверьте договорённость в переписке.');
+      if (session.last.reason !== 'agreed') throw new Error('Клиент должен подтвердить текущую версию сметы.');
       session.approvedVersion = request.version;
       session.draft = null;
     }

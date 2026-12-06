@@ -49,6 +49,20 @@ if [[ -z "$url" ]]; then
   exit 1
 fi
 
+model_env="$base/model.env"
+if [[ "${3:-false}" == true ]]; then
+  if timeout 160 bash "$release/deploy/check-local-model.sh" "$base" "$node" "$release" >&2; then
+    printf 'MODEL_URL=http://127.0.0.1:8089\nMODEL_NAME=qwen3-0.6b\n' > "$base/local-model.env"
+    printf 'Проверка Qwen на Timeweb пройдена.\n' >&2
+  else
+    printf 'Малая Qwen не прошла проверку. Сохраняем подключение Qwen 4B.\n' >&2
+    rm -f "$base/local-model.env"
+  fi
+fi
+if [[ -f "$base/local-model.env" ]] && curl -fsS --max-time 2 http://127.0.0.1:8089/health >/dev/null; then
+  model_env="$base/local-model.env"
+fi
+
 if running "$base/demo.pid" "$base/releases/"; then
   kill "$(cat "$base/demo.pid")"
   for attempt in {1..10}; do
@@ -57,7 +71,7 @@ if running "$base/demo.pid" "$base/releases/"; then
   done
 fi
 DEMO_ORIGIN="$url" MAESTRIA_PUBLIC_PREVIEW=1 HOST=127.0.0.1 PORT=8787 \
-  nohup "$node" --env-file="$base/model.env" "$release/server.mjs" </dev/null >"$base/demo.log" 2>&1 &
+  nohup "$node" --env-file="$model_env" "$release/server.mjs" </dev/null >"$base/demo.log" 2>&1 &
 printf '%s\n' "$!" > "$base/demo.pid"
 
 if ! curl -fsS --retry 4 --retry-connrefused http://127.0.0.1:8787/api/order >/dev/null; then

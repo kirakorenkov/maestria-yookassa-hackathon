@@ -54,6 +54,7 @@ test('условная договорённость выделяет репли�
   assert.equal(state.payment, null);
   assert.equal(state.last.reason, 'condition');
   assert.equal(state.last.evidenceId, 4);
+  await assert.rejects(confirm(session, noTool), /согласием/);
   await assert.rejects(confirm(session, noTool, version - 1), /обновилась/);
 });
 
@@ -62,17 +63,17 @@ test('сервер замечает старую цену даже когда м
   const state = await analyze(session, decision('agreement', 2));
   assert.equal(state.last.reason, 'old_estimate');
   assert.equal(state.payment, null);
-  await confirm(session, async (tool, args) => {
-    assert.equal(tool, 'create_payment');
-    assert.equal(args.amount.value, '15000.00');
-    return { ...payment, amount: args.amount };
-  });
-  assert.equal(session.payment.status, 'pending');
+  await assert.rejects(confirm(session, noTool), /согласием/);
 });
 
-test('сервер берёт сумму из сметы и повторно использует существующую ссылку', async () => {
+const withAgreedEstimate = () => {
   const session = newSession();
-  await analyze(session);
+  session.last = { reason: 'agreed', paymentApprovalBlocked: false };
+  return session;
+};
+
+test('сервер берёт сумму из сметы и повторно использует существующую ссылку', async () => {
+  const session = withAgreedEstimate();
   let calls = 0;
   const mcp = async (tool, args) => {
     calls++;
@@ -116,8 +117,7 @@ test('несовпадение строк сметы с итогом блоки�
 });
 
 test('при неизвестном результате повторное создание платежа остановлено', async () => {
-  const session = newSession();
-  await analyze(session);
+  const session = withAgreedEstimate();
   await assert.rejects(confirm(session, async () => {
     throw new Error('Потеряно соединение');
   }), /соединение/);
@@ -126,8 +126,7 @@ test('при неизвестном результате повторное со
 });
 
 test('при параллельных нажатиях создаётся одна ссылка', async () => {
-  const session = newSession();
-  await analyze(session);
+  const session = withAgreedEstimate();
   let release;
   const first = confirm(session, () => new Promise(resolve => { release = resolve; }));
   await confirm(session, noTool);
@@ -136,8 +135,7 @@ test('при параллельных нажатиях создаётся одн
 });
 
 test('оплата подтверждается ответом ЮKassa по идентификатору и сумме', async () => {
-  const session = newSession();
-  await analyze(session);
+  const session = withAgreedEstimate();
   await confirm(session, async () => payment);
   const check = { action: 'check' };
   const wrong = { ...payment, id: 'unrelated', status: 'succeeded' };
@@ -155,9 +153,8 @@ test('оплата подтверждается ответом ЮKassa по ид
 });
 
 test('новая ссылка выдаётся после отмены, а при ожидающем платеже используется старая', async () => {
-  const session = newSession();
+  const session = withAgreedEstimate();
   const retry = { action: 'retry' };
-  await analyze(session);
   await confirm(session, async () => payment);
   await assert.rejects(runAgent(session, retry, noModel, noTool), /после подтверждённой отмены/);
   await assert.rejects(runAgent(session, { action: 'reset' }, noModel, noTool), /Сначала проверьте/);
@@ -172,8 +169,7 @@ test('новая ссылка выдаётся после отмены, а пр�
 });
 
 test('после успешной оплаты проверяется только чек этого платежа', async () => {
-  const session = newSession();
-  await analyze(session);
+  const session = withAgreedEstimate();
   await confirm(session, async () => payment);
   const receipt = { action: 'receipt' };
   await assert.rejects(runAgent(session, receipt, noModel, noTool), /подтвердите оплату/);

@@ -1,6 +1,11 @@
 name: Host contest demo on Timeweb
 on:
   workflow_dispatch:
+    inputs:
+      check_local_model:
+        description: Проверить малую Qwen на самом Timeweb
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,6 +28,7 @@ jobs:
           PINS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           DEMO_MODEL_URL: ${{ secrets.DEMO_MODEL_URL }}
+          CHECK_LOCAL_MODEL: ${{ inputs.check_local_model }}
           DEMO_MODEL_KEY: ${{ secrets.DEMO_MODEL_KEY }}
         run: |
           set -euo pipefail
@@ -38,7 +44,7 @@ jobs:
           ssh "${opts[@]}" "$remote" "umask 077 && mkdir -p $target"
           git archive --format=tar.gz HEAD > "$RUNNER_TEMP/demo.tar.gz"
           scp "${opts[@]}" "$RUNNER_TEMP/demo.tar.gz" "$RUNNER_TEMP/model.env" "$remote:$base/"
-          url=$(ssh "${opts[@]}" "$remote" "bash -s -- $target $GITHUB_SHA" < deploy/host-demo.sh)
+          url=$(ssh "${opts[@]}" "$remote" "bash -s -- $target $GITHUB_SHA $CHECK_LOCAL_MODEL" < deploy/host-demo.sh)
           curl -fsS --retry 4 --retry-all-errors "$url/api/order?case=old-estimate" | jq -e '.paymentsEnabled == false'
           printf '### Конкурсное демо\n\n%s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
           printf 'Конкурсное демо %s\n' "$url"
