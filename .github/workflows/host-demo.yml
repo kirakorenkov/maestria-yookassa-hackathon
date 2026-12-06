@@ -46,5 +46,7 @@ jobs:
           scp "${opts[@]}" "$RUNNER_TEMP/demo.tar.gz" "$RUNNER_TEMP/model.env" "$remote:$base/"
           url=$(ssh "${opts[@]}" "$remote" "bash -s -- $target $GITHUB_SHA $CHECK_LOCAL_MODEL" < deploy/host-demo.sh)
           curl -fsS --retry 4 --retry-all-errors "$url/api/order?case=old-estimate" | jq -e '.paymentsEnabled == false'
+          curl -fsS --max-time 40 --retry 2 -H "Origin: $url" -H 'Content-Type: application/json'             --data '{"action":"analyze"}' "$url/api/order?case=old-estimate" |
+            jq -e '(.last.reason == "old_estimate") and (.journal[-1].tool == "Qwen")'
           printf '### Конкурсное демо\n\n%s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
           printf 'Конкурсное демо %s\n' "$url"
