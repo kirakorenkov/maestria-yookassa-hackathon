@@ -21,6 +21,19 @@ if [[ ! -f "$model" ]]; then
   mv "$model.part" "$model"
 fi
 
+# На минимальном образе Ubuntu libgomp может отсутствовать. Распаковываем пакет Ubuntu рядом с моделью.
+if ldd "$llama_dir/libggml-cpu-x64.so" | grep -q 'libgomp.so.1 => not found'; then
+  (
+    cd "$llama_dir"
+    if [[ ! -e libgomp.so.1 ]]; then
+      apt-get download libgomp1
+      dpkg-deb -x libgomp1_*.deb openmp
+      cp -L openmp/usr/lib/x86_64-linux-gnu/libgomp.so.1 .
+      rm libgomp1_*.deb
+    fi
+  )
+fi
+
 if ! curl -fsS http://127.0.0.1:8089/health >/dev/null 2>&1; then
   LD_LIBRARY_PATH="$llama_dir" GGML_BACKEND_PATH="$llama_dir/libggml-cpu-x64.so" nohup "$llama_dir/llama-server" \
     --model "$model" --alias qwen3-0.6b --host 127.0.0.1 --port 8089 --ctx-size 4096 --parallel 1 --threads 1 --jinja \
